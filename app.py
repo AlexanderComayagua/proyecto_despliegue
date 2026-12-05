@@ -1,11 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Aplicación Web Interactiva (Diseño Ejecutivo + Responsive + Pronóstico Multinivel > 2023):
-Modelo Predictivo y de Simulación de Escenarios del Índice de Desarrollo Humano (IDH)
-en Centroamérica mediante Machine Learning.
-
-Autores: Cristopher Alexander Flores Miranda & Angel Gabriel Zavala Padilla
-Asignatura: Inteligencia Artificial - UNAH Campus Comayagua
+Aplicación Web Interactiva (Diseño Producto + Responsive + Pronóstico Multinivel > 2023):
+Observatorio y Simulador del Índice de Desarrollo Humano (IDH) en Centroamérica.
 """
 
 import json
@@ -28,21 +24,20 @@ from sklearn.svm import SVC
 # Configuración general de la página
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Observatorio y Predictor IDH Centroamérica | IA",
+    page_title="Observatorio IDH Centroamérica",
     page_icon="🌎",
     layout="wide",
     initial_sidebar_state="auto",
 )
 
-# Paleta ejecutiva unificada (PNUD / Analítica Institucional)
+# Paleta institucional unificada (PNUD / Analítica Estratégica)
 PALETA_EJECUTIVA = {
-    "primario": "#0F3D5E",      # Azul marino institucional
-    "secundario": "#1E6F9F",    # Azul acero
-    "acento": "#0D9488",        # Verde esmeralda / teal
-    "alerta": "#D97706",        # Ámbar cálido
-    "peligro": "#DC2626",       # Rojo coral
-    "neutro": "#64748B",        # Pizarra
-    "fondo_suave": "#F8FAFC",
+    "primario": "#0F3D5E",
+    "secundario": "#1E6F9F",
+    "acento": "#0D9488",
+    "alerta": "#D97706",
+    "peligro": "#DC2626",
+    "neutro": "#64748B",
 }
 
 PALETA_PAISES = [
@@ -57,7 +52,7 @@ PALETA_PAISES = [
 
 
 def configurar_estilo_graficos():
-    """Configura un estilo editorial limpio y consistente para todas las gráficas Matplotlib."""
+    """Configura un estilo editorial limpio y consistente para las gráficas."""
     sns.set_theme(style="whitegrid")
     mpl.rcParams.update(
         {
@@ -83,8 +78,8 @@ def configurar_estilo_graficos():
 configurar_estilo_graficos()
 
 
-def inyectar_estilos_profesionales():
-    """Inyecta sistema de diseño ejecutivo, tarjetas KPI, encabezados y reglas responsive."""
+def inyectar_estilos_producto():
+    """Inyecta estilos de plataforma analítica moderna (modo claro/oscuro) y responsive."""
     st.markdown(
         """
         <style>
@@ -94,119 +89,120 @@ def inyectar_estilos_profesionales():
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         }
 
-        /* Contenedor principal */
+        /* Contenedor principal fluido */
         .block-container {
-            padding-top: 1.5rem;
-            padding-bottom: 3rem;
+            padding-top: 1.4rem;
+            padding-bottom: 2.8rem;
             padding-left: 2.2rem;
             padding-right: 2.2rem;
             max-width: 1440px;
         }
 
-        /* Banner Hero Ejecutivo */
-        .hero-banner {
-            background: linear-gradient(135deg, #0B2545 0%, #134074 55%, #0D9488 100%);
+        /* Encabezado limpio estilo plataforma analítica */
+        .app-header {
+            background: linear-gradient(135deg, #0B2545 0%, #134074 58%, #0D9488 100%);
             border-radius: 16px;
-            padding: 1.75rem 2rem;
+            padding: 1.55rem 2rem;
             color: #FFFFFF;
-            margin-bottom: 1.35rem;
-            box-shadow: 0 10px 25px -5px rgba(15, 61, 94, 0.22);
+            margin-bottom: 1.25rem;
+            box-shadow: 0 10px 24px -6px rgba(11, 37, 69, 0.28);
             border: 1px solid rgba(255, 255, 255, 0.12);
         }
-        .hero-badge {
+        .app-kicker {
             display: inline-block;
-            background: rgba(255, 255, 255, 0.16);
-            backdrop-filter: blur(6px);
-            border: 1px solid rgba(255, 255, 255, 0.28);
-            color: #E0F2FE;
-            font-size: 0.75rem;
-            font-weight: 600;
-            letter-spacing: 0.06em;
+            background: rgba(13, 148, 136, 0.28);
+            border: 1px solid rgba(94, 234, 212, 0.35);
+            color: #CCFBF1;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
-            padding: 0.28rem 0.75rem;
+            padding: 0.24rem 0.7rem;
             border-radius: 999px;
-            margin-bottom: 0.65rem;
+            margin-bottom: 0.55rem;
         }
-        .hero-title {
-            font-size: clamp(1.35rem, 2.5vw, 2.05rem);
+        .app-title {
+            font-size: clamp(1.35rem, 2.4vw, 2rem);
             font-weight: 800;
             line-height: 1.2;
-            margin: 0 0 0.5rem 0;
+            margin: 0 0 0.4rem 0;
             color: #FFFFFF;
             letter-spacing: -0.02em;
         }
-        .hero-subtitle {
-            font-size: clamp(0.88rem, 1.15vw, 1.02rem);
-            line-height: 1.55;
-            color: rgba(241, 245, 249, 0.92);
-            margin: 0 0 0.9rem 0;
-            max-width: 920px;
-        }
-        .hero-meta-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.5rem;
-            align-items: center;
-        }
-        .hero-pill {
-            background: rgba(15, 23, 42, 0.32);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #F8FAFC;
-            font-size: 0.78rem;
-            font-weight: 500;
-            padding: 0.25rem 0.65rem;
-            border-radius: 8px;
+        .app-subtitle {
+            font-size: clamp(0.88rem, 1.1vw, 1rem);
+            line-height: 1.5;
+            color: rgba(241, 245, 249, 0.9);
+            margin: 0;
+            max-width: 860px;
         }
 
-        /* Encabezados de sección con acento lateral */
+        /* Encabezados de sección */
         .section-header {
             border-left: 4px solid #0D9488;
             padding-left: 0.85rem;
-            margin: 0.4rem 0 1rem 0;
+            margin: 0.25rem 0 1rem 0;
         }
         .section-header h3 {
             margin: 0;
-            font-size: clamp(1.08rem, 1.5vw, 1.32rem);
+            font-size: clamp(1.08rem, 1.45vw, 1.3rem);
             font-weight: 700;
-            color: inherit;
         }
         .section-header p {
             margin: 0.2rem 0 0 0;
             font-size: 0.88rem;
-            opacity: 0.82;
+            opacity: 0.8;
         }
 
-        /* Tarjetas de dimensión en el simulador */
-        .dim-card-title {
+        /* Tarjetas de dimensión equilibradas (st.container(border=True)) */
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 14px !important;
+            border: 1px solid rgba(148, 163, 184, 0.24) !important;
+            background: rgba(148, 163, 184, 0.04) !important;
+            padding: 0.25rem 0.35rem !important;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        }
+
+        .dim-header {
             display: flex;
             align-items: center;
-            gap: 0.5rem;
-            font-size: 0.98rem;
+            justify-content: space-between;
+            padding: 0.45rem 0.75rem;
+            border-radius: 9px;
+            margin-bottom: 0.65rem;
+            background: linear-gradient(90deg, rgba(19, 64, 116, 0.16) 0%, rgba(13, 148, 136, 0.08) 100%);
+            border-left: 4px solid #0D9488;
+        }
+        .dim-header-title {
+            font-size: 0.95rem;
             font-weight: 700;
-            padding: 0.55rem 0.85rem;
-            border-radius: 10px;
-            margin: 0.4rem 0 0.75rem 0;
-            background: linear-gradient(90deg, rgba(19, 64, 116, 0.11) 0%, rgba(13, 148, 136, 0.06) 100%);
-            border-left: 4px solid #134074;
+            letter-spacing: -0.01em;
+        }
+        .dim-header-tag {
+            font-size: 0.72rem;
+            font-weight: 600;
+            opacity: 0.75;
+            padding: 0.15rem 0.5rem;
+            border-radius: 6px;
+            background: rgba(148, 163, 184, 0.15);
         }
 
-        /* Tarjetas de métricas KPI estilizadas */
+        /* Tarjetas KPI */
         [data-testid="stMetric"] {
-            background: linear-gradient(180deg, rgba(248, 250, 252, 0.06) 0%, rgba(148, 163, 184, 0.08) 100%);
-            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: linear-gradient(180deg, rgba(248, 250, 252, 0.05) 0%, rgba(148, 163, 184, 0.08) 100%);
+            border: 1px solid rgba(148, 163, 184, 0.24);
             border-top: 3px solid #0D9488;
             border-radius: 12px;
-            padding: 0.95rem 1.1rem;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+            padding: 0.95rem 1.05rem;
             height: 100%;
             transition: transform 0.15s ease, box-shadow 0.15s ease;
         }
         [data-testid="stMetric"]:hover {
             transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.09);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
         }
         [data-testid="stMetricLabel"] p {
-            font-size: clamp(0.76rem, 0.95vw, 0.88rem) !important;
+            font-size: clamp(0.75rem, 0.92vw, 0.86rem) !important;
             font-weight: 600 !important;
             text-transform: uppercase;
             letter-spacing: 0.03em;
@@ -215,18 +211,18 @@ def inyectar_estilos_profesionales():
             word-break: break-word !important;
         }
         [data-testid="stMetricValue"] div {
-            font-size: clamp(1.12rem, 1.9vw, 1.62rem) !important;
+            font-size: clamp(1.12rem, 1.85vw, 1.58rem) !important;
             font-weight: 800 !important;
             white-space: normal !important;
             word-break: break-word !important;
             line-height: 1.2 !important;
         }
         [data-testid="stMetricDelta"] div {
-            font-size: clamp(0.75rem, 0.9vw, 0.86rem) !important;
+            font-size: clamp(0.74rem, 0.88vw, 0.85rem) !important;
             font-weight: 600 !important;
         }
 
-        /* Pestañas tipo cápsula moderna */
+        /* Pestañas tipo cápsula */
         [data-baseweb="tab-list"] {
             background-color: rgba(148, 163, 184, 0.10);
             padding: 0.35rem;
@@ -241,12 +237,11 @@ def inyectar_estilos_profesionales():
         }
         [data-baseweb="tab"] {
             border-radius: 9px !important;
-            padding: 0.52rem 1rem !important;
+            padding: 0.5rem 1rem !important;
             font-weight: 600 !important;
             white-space: nowrap !important;
             flex-shrink: 0 !important;
             border-bottom: none !important;
-            transition: background-color 0.15s ease;
         }
         [aria-selected="true"][data-baseweb="tab"] {
             background-color: #134074 !important;
@@ -257,14 +252,11 @@ def inyectar_estilos_profesionales():
             color: #FFFFFF !important;
         }
 
-        /* Sidebar más limpio */
-        [data-testid="stSidebar"] {
-            border-right: 1px solid rgba(148, 163, 184, 0.2);
-        }
+        /* Sidebar */
         .sidebar-brand {
             background: linear-gradient(135deg, #0B2545 0%, #134074 100%);
             color: #FFFFFF;
-            padding: 0.9rem 1rem;
+            padding: 0.85rem 1rem;
             border-radius: 12px;
             margin-bottom: 0.85rem;
         }
@@ -276,22 +268,21 @@ def inyectar_estilos_profesionales():
         .sidebar-brand-sub {
             font-size: 0.76rem;
             opacity: 0.85;
-            margin: 0.2rem 0 0 0;
+            margin: 0.18rem 0 0 0;
         }
 
-        /* Botones de descarga estilizados */
+        /* Botones de descarga */
         .stDownloadButton button {
             border-radius: 10px !important;
             font-weight: 600 !important;
-            border: 1px solid #134074 !important;
-            transition: all 0.15s ease;
+            border: 1px solid #0D9488 !important;
         }
         .stDownloadButton button:hover {
-            background-color: #134074 !important;
+            background-color: #0D9488 !important;
             color: #FFFFFF !important;
         }
 
-        /* Gráficos e imágenes contenidos */
+        /* Gráficos contenidos */
         [data-testid="stPyplotFigure"],
         [data-testid="stImage"] img,
         canvas {
@@ -300,27 +291,11 @@ def inyectar_estilos_profesionales():
             border-radius: 10px;
         }
 
-        /* Pie de página institucional */
-        .footer-institucional {
-            margin-top: 2.5rem;
-            padding: 1rem 1.25rem;
-            border-top: 1px solid rgba(148, 163, 184, 0.25);
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            gap: 0.5rem;
-            font-size: 0.8rem;
-            opacity: 0.8;
-        }
-
         /* Breakpoint Tablet (641px - 992px) */
         @media (max-width: 992px) and (min-width: 641px) {
             .block-container {
                 padding-left: 1.25rem;
                 padding-right: 1.25rem;
-            }
-            .hero-banner {
-                padding: 1.35rem 1.5rem;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: wrap !important;
@@ -335,11 +310,11 @@ def inyectar_estilos_profesionales():
         /* Breakpoint Móvil (<= 640px) */
         @media (max-width: 640px) {
             .block-container {
-                padding-top: 2.6rem;
+                padding-top: 2.5rem;
                 padding-left: 0.85rem;
                 padding-right: 0.85rem;
             }
-            .hero-banner {
+            .app-header {
                 padding: 1.15rem 1.1rem;
                 border-radius: 12px;
             }
@@ -368,9 +343,9 @@ def inyectar_estilos_profesionales():
     )
 
 
-inyectar_estilos_profesionales()
+inyectar_estilos_producto()
 
-# Nombres estándar de archivos esperados en la raíz del repositorio
+# Archivos del repositorio
 MODEL_PATH = Path("modelo_idh_centroamerica.pkl")
 METADATA_PATHS = [
     Path("model_metadata.json"),
@@ -822,23 +797,17 @@ def generar_tabla_brechas(
 
 
 # ---------------------------------------------------------------------------
-# Banner Hero Ejecutivo
+# Encabezado Principal de Producto
 # ---------------------------------------------------------------------------
 st.markdown(
     """
-    <div class="hero-banner">
-        <div class="hero-badge">UNAH Campus Comayagua · Inteligencia Artificial</div>
-        <h1 class="hero-title">🌎 Observatorio y Predictor del IDH en Centroamérica</h1>
-        <p class="hero-subtitle">
-            Plataforma analítica de aprendizaje automático para el pronóstico longitudinal (&gt; 2023),
-            segmentación estructural y simulación de políticas públicas a escala nacional, grupal y regional.
+    <div class="app-header">
+        <div class="app-kicker">UNAH Campus Comayagua · Analítica Regional</div>
+        <h1 class="app-title">🌎 Observatorio y Predictor del IDH en Centroamérica</h1>
+        <p class="app-subtitle">
+            Pronóstico longitudinal (&gt; 2023), análisis de brechas estructurales y simulación
+            de escenarios socioeconómicos a escala nacional, grupal y regional.
         </p>
-        <div class="hero-meta-row">
-            <span class="hero-pill">⚙️ K-Means (K=3)</span>
-            <span class="hero-pill">🧠 SVM (Kernel RBF)</span>
-            <span class="hero-pill">🌳 Árbol de Decisión</span>
-            <span class="hero-pill">📊 Metodología PNUD (1990–2050)</span>
-        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -883,13 +852,13 @@ mapeo_desarrollo = bundle["mapeo_desarrollo"]
 perfil_clusters = bundle["perfil_clusters"]
 
 # ---------------------------------------------------------------------------
-# Barra Lateral: Panel de Control Ejecutivo
+# Barra Lateral: Panel de Control
 # ---------------------------------------------------------------------------
 st.sidebar.markdown(
     """
     <div class="sidebar-brand">
-        <p class="sidebar-brand-title">⚙️ Panel de Configuración</p>
-        <p class="sidebar-brand-sub">Parámetros territoriales y horizonte temporal</p>
+        <p class="sidebar-brand-title">⚙️ Configuración del Escenario</p>
+        <p class="sidebar-brand-sub">Alcance territorial y horizonte temporal</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -1046,102 +1015,143 @@ with tab_sim:
         f"{'proy' if usar_proyeccion else 'base'}"
     )
 
-    col_d1, col_d2 = st.columns(2, gap="large")
+    # Cuadrícula 2x2 simétrica por dimensiones (5 controles por columna)
+    fila_top_1, fila_top_2 = st.columns(2, gap="medium")
 
-    with col_d1:
-        st.markdown('<div class="dim-card-title">💰 Dimensión Económica</div>', unsafe_allow_html=True)
-        valores_simulados["Gross National Income Per Capita (2021 PPP$)"] = st.slider(
-            ETIQUETAS_VARIABLES["Gross National Income Per Capita (2021 PPP$)"],
-            min_value=1000.0,
-            max_value=45000.0,
-            value=float(np.clip(fuente_inicial["Gross National Income Per Capita (2021 PPP$)"], 1000.0, 45000.0)),
-            step=250.0,
-            key=f"gni_{clave_estado}",
-        )
+    with fila_top_1:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div class="dim-header">
+                    <span class="dim-header-title">🎓 Dimensión Educativa</span>
+                    <span class="dim-header-tag">3 indicadores</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            valores_simulados["Expected Years of Schooling (years)"] = st.slider(
+                ETIQUETAS_VARIABLES["Expected Years of Schooling (years)"],
+                min_value=4.0,
+                max_value=18.0,
+                value=float(np.clip(fuente_inicial["Expected Years of Schooling (years)"], 4.0, 18.0)),
+                step=0.1,
+                key=f"eys_{clave_estado}",
+            )
+            valores_simulados["Mean Years of Schooling (years)"] = st.slider(
+                ETIQUETAS_VARIABLES["Mean Years of Schooling (years)"],
+                min_value=1.0,
+                max_value=15.0,
+                value=float(np.clip(fuente_inicial["Mean Years of Schooling (years)"], 1.0, 15.0)),
+                step=0.1,
+                key=f"mys_{clave_estado}",
+            )
+            valores_simulados["Population with at least some secondary education (% ages 25 and older)"] = st.slider(
+                ETIQUETAS_VARIABLES["Population with at least some secondary education (% ages 25 and older)"],
+                min_value=5.0,
+                max_value=100.0,
+                value=float(np.clip(fuente_inicial["Population with at least some secondary education (% ages 25 and older)"], 5.0, 100.0)),
+                step=0.5,
+                key=f"sec_{clave_estado}",
+            )
 
-        st.markdown('<div class="dim-card-title">🎓 Dimensión Educativa</div>', unsafe_allow_html=True)
-        valores_simulados["Expected Years of Schooling (years)"] = st.slider(
-            ETIQUETAS_VARIABLES["Expected Years of Schooling (years)"],
-            min_value=4.0,
-            max_value=18.0,
-            value=float(np.clip(fuente_inicial["Expected Years of Schooling (years)"], 4.0, 18.0)),
-            step=0.1,
-            key=f"eys_{clave_estado}",
-        )
-        valores_simulados["Mean Years of Schooling (years)"] = st.slider(
-            ETIQUETAS_VARIABLES["Mean Years of Schooling (years)"],
-            min_value=1.0,
-            max_value=15.0,
-            value=float(np.clip(fuente_inicial["Mean Years of Schooling (years)"], 1.0, 15.0)),
-            step=0.1,
-            key=f"mys_{clave_estado}",
-        )
-        valores_simulados["Population with at least some secondary education (% ages 25 and older)"] = st.slider(
-            ETIQUETAS_VARIABLES["Population with at least some secondary education (% ages 25 and older)"],
-            min_value=5.0,
-            max_value=100.0,
-            value=float(np.clip(fuente_inicial["Population with at least some secondary education (% ages 25 and older)"], 5.0, 100.0)),
-            step=0.5,
-            key=f"sec_{clave_estado}",
-        )
+    with fila_top_2:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div class="dim-header">
+                    <span class="dim-header-title">🏥 Dimensión de Salud</span>
+                    <span class="dim-header-tag">3 indicadores</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            valores_simulados["Life Expectancy at Birth (years)"] = st.slider(
+                ETIQUETAS_VARIABLES["Life Expectancy at Birth (years)"],
+                min_value=50.0,
+                max_value=85.0,
+                value=float(np.clip(fuente_inicial["Life Expectancy at Birth (years)"], 50.0, 85.0)),
+                step=0.2,
+                key=f"leb_{clave_estado}",
+            )
+            valores_simulados["Maternal Mortality Ratio (deaths per 100,000 live births)"] = st.slider(
+                ETIQUETAS_VARIABLES["Maternal Mortality Ratio (deaths per 100,000 live births)"],
+                min_value=5.0,
+                max_value=300.0,
+                value=float(np.clip(fuente_inicial["Maternal Mortality Ratio (deaths per 100,000 live births)"], 5.0, 300.0)),
+                step=1.0,
+                key=f"mmr_{clave_estado}",
+            )
+            valores_simulados["Adolescent Birth Rate (births per 1,000 women ages 15-19)"] = st.slider(
+                ETIQUETAS_VARIABLES["Adolescent Birth Rate (births per 1,000 women ages 15-19)"],
+                min_value=10.0,
+                max_value=160.0,
+                value=float(np.clip(fuente_inicial["Adolescent Birth Rate (births per 1,000 women ages 15-19)"], 10.0, 160.0)),
+                step=0.5,
+                key=f"abr_{clave_estado}",
+            )
 
-    with col_d2:
-        st.markdown('<div class="dim-card-title">🏥 Dimensión de Salud y Demografía</div>', unsafe_allow_html=True)
-        valores_simulados["Life Expectancy at Birth (years)"] = st.slider(
-            ETIQUETAS_VARIABLES["Life Expectancy at Birth (years)"],
-            min_value=50.0,
-            max_value=85.0,
-            value=float(np.clip(fuente_inicial["Life Expectancy at Birth (years)"], 50.0, 85.0)),
-            step=0.2,
-            key=f"leb_{clave_estado}",
-        )
-        valores_simulados["Maternal Mortality Ratio (deaths per 100,000 live births)"] = st.slider(
-            ETIQUETAS_VARIABLES["Maternal Mortality Ratio (deaths per 100,000 live births)"],
-            min_value=5.0,
-            max_value=300.0,
-            value=float(np.clip(fuente_inicial["Maternal Mortality Ratio (deaths per 100,000 live births)"], 5.0, 300.0)),
-            step=1.0,
-            key=f"mmr_{clave_estado}",
-        )
-        valores_simulados["Adolescent Birth Rate (births per 1,000 women ages 15-19)"] = st.slider(
-            ETIQUETAS_VARIABLES["Adolescent Birth Rate (births per 1,000 women ages 15-19)"],
-            min_value=10.0,
-            max_value=160.0,
-            value=float(np.clip(fuente_inicial["Adolescent Birth Rate (births per 1,000 women ages 15-19)"], 10.0, 160.0)),
-            step=0.5,
-            key=f"abr_{clave_estado}",
-        )
-        etiqueta_pop = (
-            "Población Total del País (millones)"
-            if len(paises_objetivo) == 1
-            else ETIQUETAS_VARIABLES["Population, total (millions)"]
-        )
-        valores_simulados["Population, total (millions)"] = st.number_input(
-            etiqueta_pop,
-            min_value=0.1,
-            max_value=50.0,
-            value=float(round(fuente_inicial["Population, total (millions)"], 3)),
-            step=0.1,
-            key=f"pop_{clave_estado}",
-        )
+    fila_bot_1, fila_bot_2 = st.columns(2, gap="medium")
 
-        st.markdown('<div class="dim-card-title">🌱 Dimensión Ambiental</div>', unsafe_allow_html=True)
-        valores_simulados["Carbon dioxide emissions per capita (production) (tonnes)"] = st.slider(
-            ETIQUETAS_VARIABLES["Carbon dioxide emissions per capita (production) (tonnes)"],
-            min_value=0.1,
-            max_value=6.0,
-            value=float(np.clip(fuente_inicial["Carbon dioxide emissions per capita (production) (tonnes)"], 0.1, 6.0)),
-            step=0.05,
-            key=f"co2_{clave_estado}",
-        )
-        valores_simulados["Material footprint per capita (tonnes)"] = st.slider(
-            ETIQUETAS_VARIABLES["Material footprint per capita (tonnes)"],
-            min_value=1.0,
-            max_value=25.0,
-            value=float(np.clip(fuente_inicial["Material footprint per capita (tonnes)"], 1.0, 25.0)),
-            step=0.2,
-            key=f"mat_{clave_estado}",
-        )
+    with fila_bot_1:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div class="dim-header">
+                    <span class="dim-header-title">💰 Economía y Demografía</span>
+                    <span class="dim-header-tag">2 indicadores</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            valores_simulados["Gross National Income Per Capita (2021 PPP$)"] = st.slider(
+                ETIQUETAS_VARIABLES["Gross National Income Per Capita (2021 PPP$)"],
+                min_value=1000.0,
+                max_value=45000.0,
+                value=float(np.clip(fuente_inicial["Gross National Income Per Capita (2021 PPP$)"], 1000.0, 45000.0)),
+                step=250.0,
+                key=f"gni_{clave_estado}",
+            )
+            etiqueta_pop = (
+                "Población Total del País (millones)"
+                if len(paises_objetivo) == 1
+                else ETIQUETAS_VARIABLES["Population, total (millions)"]
+            )
+            valores_simulados["Population, total (millions)"] = st.number_input(
+                etiqueta_pop,
+                min_value=0.1,
+                max_value=50.0,
+                value=float(round(fuente_inicial["Population, total (millions)"], 3)),
+                step=0.1,
+                key=f"pop_{clave_estado}",
+            )
+
+    with fila_bot_2:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div class="dim-header">
+                    <span class="dim-header-title">🌱 Dimensión Ambiental</span>
+                    <span class="dim-header-tag">2 indicadores</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            valores_simulados["Carbon dioxide emissions per capita (production) (tonnes)"] = st.slider(
+                ETIQUETAS_VARIABLES["Carbon dioxide emissions per capita (production) (tonnes)"],
+                min_value=0.1,
+                max_value=6.0,
+                value=float(np.clip(fuente_inicial["Carbon dioxide emissions per capita (production) (tonnes)"], 0.1, 6.0)),
+                step=0.05,
+                key=f"co2_{clave_estado}",
+            )
+            valores_simulados["Material footprint per capita (tonnes)"] = st.slider(
+                ETIQUETAS_VARIABLES["Material footprint per capita (tonnes)"],
+                min_value=1.0,
+                max_value=25.0,
+                value=float(np.clip(fuente_inicial["Material footprint per capita (tonnes)"], 1.0, 25.0)),
+                step=0.2,
+                key=f"mat_{clave_estado}",
+            )
 
     # Evaluación del escenario final en anio_prediccion
     eval_final = evaluar_vector_ml(valores_simulados, bundle)
@@ -1163,7 +1173,7 @@ with tab_sim:
         f"""
         <div class="section-header">
             <h3>📊 Resultados del Pronóstico ({etiqueta_corto}) — Año {anio_prediccion}</h3>
-            <p>Dictamen integrado del cálculo normativo PNUD y los tres modelos de aprendizaje automático</p>
+            <p>Dictamen integrado del índice PNUD y los modelos predictivos</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1204,7 +1214,7 @@ with tab_sim:
             f"se mantiene dentro del segmento **{eval_final['SVM']}** (variación de IDH: **{delta_idh:+.4f}**)."
         )
 
-    # Gráfico longitudinal: Histórico consolidado (1990-Base) + Trayectoria Pronosticada
+    # Gráfico longitudinal
     fig_proj, ax_proj = plt.subplots(figsize=(10.5, 4.2))
     ax_proj.axvspan(anio_seleccionado, anio_prediccion, color="#0D9488", alpha=0.06, label="Horizonte de Pronóstico")
 
@@ -1598,16 +1608,3 @@ with tab_info:
         c7.metric("CV 5-Folds — Árbol", f"{mv.get('dt_cv_mean', 0)*100:.2f}%")
     else:
         st.info("Coloca `model_metadata.json` en la raíz del repositorio para visualizar aquí las métricas registradas.")
-
-# ---------------------------------------------------------------------------
-# Pie de Página Institucional
-# ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <div class="footer-institucional">
-        <span><strong>Observatorio IDH Centroamérica</strong> · Proyecto Final de Inteligencia Artificial</span>
-        <span>Cristopher Alexander Flores Miranda &amp; Angel Gabriel Zavala Padilla · UNAH Campus Comayagua</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
