@@ -1,0 +1,41 @@
+{
+    "proyecto": "Modelo Predictivo y de Simulación de Escenarios del IDH en Centroamérica",
+    "version": "1.0.0",
+    "periodo_datos": "1990-2023",
+    "total_registros": 220,
+    "paises": [
+        "Belize",
+        "Costa Rica",
+        "El Salvador",
+        "Guatemala",
+        "Honduras",
+        "Nicaragua",
+        "Panama"
+    ],
+    "variables_entrada": [
+        "Gross National Income Per Capita (2021 PPP$)",
+        "Expected Years of Schooling (years)",
+        "Mean Years of Schooling (years)",
+        "Population with at least some secondary education (% ages 25 and older)",
+        "Life Expectancy at Birth (years)",
+        "Maternal Mortality Ratio (deaths per 100,000 live births)",
+        "Adolescent Birth Rate (births per 1,000 women ages 15-19)",
+        "Population, total (millions)",
+        "Carbon dioxide emissions per capita (production) (tonnes)",
+        "Material footprint per capita (tonnes)"
+    ],
+    "mapeo_desarrollo": {
+        "1": "Desarrollo Bajo",
+        "0": "Desarrollo Medio",
+        "2": "Desarrollo Alto"
+    },
+    "metricas_validacion": {
+        "kmeans_silueta": 0.3337,
+        "kmeans_calinski_harabasz": 150.12,
+        "kmeans_davies_bouldin": 1.1116,
+        "dt_accuracy_test": 0.9455,
+        "svm_accuracy_test": 0.9818,
+        "dt_cv_mean": 0.9545,
+        "svm_cv_mean": 0.9909
+    }
+}
