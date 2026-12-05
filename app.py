@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Aplicación Web Interactiva:
+Aplicación Web Interactiva (Diseño Responsive):
 Modelo Predictivo y de Simulación de Escenarios del Índice de Desarrollo Humano (IDH)
 en Centroamérica mediante Machine Learning.
 
@@ -24,16 +24,139 @@ from sklearn.tree import DecisionTreeClassifier
 from sklearn.svm import SVC
 
 # ---------------------------------------------------------------------------
-# Configuración general de la página
+# Configuración general de la página (sidebar en 'auto' para móviles)
 # ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="Simulador IDH Centroamérica | ML",
     page_icon="🌎",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 sns.set_theme(style="whitegrid")
+
+
+def inyectar_estilos_responsive():
+    """Aplica reglas CSS adaptables para escritorio, tabletas y teléfonos móviles."""
+    st.markdown(
+        """
+        <style>
+        /* Contenedor principal fluido */
+        .block-container {
+            padding-top: 2.2rem;
+            padding-bottom: 2.5rem;
+            padding-left: 2rem;
+            padding-right: 2rem;
+            max-width: 1400px;
+        }
+
+        /* Tipografía fluida con clamp() */
+        h1 {
+            font-size: clamp(1.45rem, 2.6vw, 2.25rem) !important;
+            line-height: 1.25 !important;
+        }
+        h2 {
+            font-size: clamp(1.2rem, 2vw, 1.65rem) !important;
+            line-height: 1.3 !important;
+        }
+        h3 {
+            font-size: clamp(1.05rem, 1.6vw, 1.3rem) !important;
+            line-height: 1.35 !important;
+        }
+
+        /* Tarjetas de métricas adaptables sin truncamiento de texto */
+        [data-testid="stMetric"] {
+            background-color: rgba(128, 128, 128, 0.07);
+            border: 1px solid rgba(128, 128, 128, 0.18);
+            border-radius: 10px;
+            padding: 0.85rem 1rem;
+            height: 100%;
+        }
+        [data-testid="stMetricLabel"] p {
+            font-size: clamp(0.78rem, 1vw, 0.92rem) !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+        }
+        [data-testid="stMetricValue"] div {
+            font-size: clamp(1.1rem, 2vw, 1.65rem) !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+            line-height: 1.2 !important;
+        }
+        [data-testid="stMetricDelta"] div {
+            font-size: clamp(0.75rem, 0.95vw, 0.88rem) !important;
+        }
+
+        /* Pestañas con desplazamiento horizontal táctil en pantallas estrechas */
+        [data-baseweb="tab-list"] {
+            overflow-x: auto !important;
+            overflow-y: hidden !important;
+            flex-wrap: nowrap !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
+            gap: 0.25rem;
+        }
+        [data-baseweb="tab"] {
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+            padding-left: 0.85rem !important;
+            padding-right: 0.85rem !important;
+        }
+
+        /* Gráficos e imágenes siempre contenidos al 100% del ancho */
+        [data-testid="stPyplotFigure"],
+        [data-testid="stImage"] img,
+        canvas {
+            max-width: 100% !important;
+            height: auto !important;
+        }
+
+        /* Breakpoint Tablet (641px - 992px): cuadrícula 2x2 para filas de 4 columnas */
+        @media (max-width: 992px) and (min-width: 641px) {
+            .block-container {
+                padding-left: 1.25rem;
+                padding-right: 1.25rem;
+            }
+            [data-testid="stHorizontalBlock"] {
+                flex-wrap: wrap !important;
+                gap: 0.75rem !important;
+            }
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+                flex: 1 1 46% !important;
+                min-width: 46% !important;
+            }
+        }
+
+        /* Breakpoint Móvil (<= 640px): apilado vertical limpio y controles táctiles */
+        @media (max-width: 640px) {
+            .block-container {
+                padding-top: 2.8rem;
+                padding-left: 0.85rem;
+                padding-right: 0.85rem;
+            }
+            [data-testid="stHorizontalBlock"] {
+                flex-direction: column !important;
+                gap: 0.65rem !important;
+            }
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+                width: 100% !important;
+                flex: 1 1 100% !important;
+                min-width: 100% !important;
+            }
+            [data-testid="stMetric"] {
+                padding: 0.7rem 0.85rem;
+            }
+            [data-baseweb="tab"] p {
+                font-size: 0.85rem !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+inyectar_estilos_responsive()
 
 # Nombres estándar de archivos esperados en la raíz del repositorio
 MODEL_PATH = Path("modelo_idh_centroamerica.pkl")
@@ -172,7 +295,6 @@ def reconstruir_bundle_compatible(df_raw: pd.DataFrame) -> dict:
 
     perfil_clusters = df.groupby("Cluster")[INDICADORES_PERFIL_DEFAULT].mean().round(2)
 
-    # Ordenar clústeres de menor a mayor IDH promedio para asignar etiquetas invariantes
     orden_clusters = perfil_clusters["IDH"].sort_values().index.tolist()
     nombres_niveles = ["Desarrollo Bajo", "Desarrollo Medio", "Desarrollo Alto"]
     mapeo_desarrollo = {int(c): nombre for c, nombre in zip(orden_clusters, nombres_niveles)}
@@ -219,8 +341,6 @@ def cargar_artefactos():
         bundle = joblib.load(MODEL_PATH)
         return bundle, metadata, "pkl", None
     except Exception as exc:
-        # Si hay AttributeError por diferencia de versión entre Colab y Streamlit Cloud,
-        # reconstruir el bundle idéntico desde centroamerica.csv si está disponible.
         if DATA_PATH.exists():
             df_local = pd.read_csv(DATA_PATH)
             bundle = reconstruir_bundle_compatible(df_local)
@@ -308,7 +428,6 @@ if estado_carga == "error_pkl":
     st.code(detalle_error)
     st.stop()
 
-# Carga del dataset histórico (local o mediante uploader de respaldo en pruebas)
 df_raw = None
 if DATA_PATH.exists():
     df_raw = pd.read_csv(DATA_PATH)
@@ -508,7 +627,7 @@ with tab_sim:
         value=pred_km,
     )
 
-    # Visualización de subíndices PNUD y probabilidades SVM
+    # Visualización de subíndices PNUD y probabilidades SVM (con ancho adaptable)
     col_g1, col_g2 = st.columns(2)
 
     with col_g1:
@@ -547,7 +666,8 @@ with tab_sim:
         ax_sub.set_title("Comparativa de Subíndices del IDH (Base vs. Simulado)", fontweight="bold")
         ax_sub.legend()
         plt.tight_layout()
-        st.pyplot(fig_sub)
+        st.pyplot(fig_sub, use_container_width=True)
+        plt.close(fig_sub)
 
     with col_g2:
         df_probs = pd.DataFrame({"Nivel de Desarrollo": clases_svm, "Probabilidad (%)": probs_svm * 100})
@@ -558,14 +678,15 @@ with tab_sim:
         fig_prob, ax_prob = plt.subplots(figsize=(6, 4))
         colores_bar = ["#e76f51", "#f4a261", "#2a9d8f"]
         bars = ax_prob.barh(df_probs["Nivel de Desarrollo"], df_probs["Probabilidad (%)"], color=colores_bar)
-        ax_prob.set_xlim(0, 110)
+        ax_prob.set_xlim(0, 112)
         ax_prob.set_xlabel("Probabilidad Estimada (%)")
         ax_prob.set_title("Distribución de Probabilidad del Clasificador SVM", fontweight="bold")
         for bar in bars:
             w = bar.get_width()
             ax_prob.text(w + 1.5, bar.get_y() + bar.get_height() / 2, f"{w:.1f}%", va="center", fontsize=9)
         plt.tight_layout()
-        st.pyplot(fig_prob)
+        st.pyplot(fig_prob, use_container_width=True)
+        plt.close(fig_prob)
 
 # ===========================================================================
 # PESTAÑA 2: CALCULADORA DE BRECHAS Y METAS DE TRANSICIÓN
@@ -633,7 +754,7 @@ with tab_eda:
 
     if paises_graf:
         df_filtrado = df_model[df_model["country_name"].isin(paises_graf)]
-        fig_ts, ax_ts = plt.subplots(figsize=(11, 4.5))
+        fig_ts, ax_ts = plt.subplots(figsize=(10, 4.5))
         sns.lineplot(
             data=df_filtrado,
             x="year",
@@ -646,9 +767,10 @@ with tab_eda:
         ax_ts.set_title(f"Evolución Histórica: {ETIQUETAS_VARIABLES.get(ind_graf, ind_graf)}", fontweight="bold")
         ax_ts.set_xlabel("Año")
         ax_ts.set_ylabel(ETIQUETAS_VARIABLES.get(ind_graf, ind_graf))
-        ax_ts.legend(title="País", bbox_to_anchor=(1.02, 1), loc="upper left")
+        ax_ts.legend(title="País", bbox_to_anchor=(0.5, -0.18), loc="upper center", ncol=4, frameon=True)
         plt.tight_layout()
-        st.pyplot(fig_ts)
+        st.pyplot(fig_ts, use_container_width=True)
+        plt.close(fig_ts)
 
     st.markdown("#### Perfiles Promedio por Segmento Socioeconómico (Centroides K-Means)")
     perfil_legible = perfil_clusters.copy()
