@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Aplicación Web Interactiva (Diseño Responsive + Pronóstico por País, Grupo o Región > 2023):
+Aplicación Web Interactiva (Diseño Ejecutivo + Responsive + Pronóstico Multinivel > 2023):
 Modelo Predictivo y de Simulación de Escenarios del Índice de Desarrollo Humano (IDH)
 en Centroamérica mediante Machine Learning.
 
@@ -13,6 +13,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import seaborn as sns
 import streamlit as st
@@ -24,98 +25,302 @@ from sklearn.tree import DecisionTreeClassifier
 from sklearn.svm import SVC
 
 # ---------------------------------------------------------------------------
-# Configuración general de la página (sidebar en 'auto' para móviles)
+# Configuración general de la página
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Predictor y Simulador IDH Centroamérica | ML",
+    page_title="Observatorio y Predictor IDH Centroamérica | IA",
     page_icon="🌎",
     layout="wide",
     initial_sidebar_state="auto",
 )
 
-sns.set_theme(style="whitegrid")
+# Paleta ejecutiva unificada (PNUD / Analítica Institucional)
+PALETA_EJECUTIVA = {
+    "primario": "#0F3D5E",      # Azul marino institucional
+    "secundario": "#1E6F9F",    # Azul acero
+    "acento": "#0D9488",        # Verde esmeralda / teal
+    "alerta": "#D97706",        # Ámbar cálido
+    "peligro": "#DC2626",       # Rojo coral
+    "neutro": "#64748B",        # Pizarra
+    "fondo_suave": "#F8FAFC",
+}
+
+PALETA_PAISES = [
+    "#0F3D5E",
+    "#0D9488",
+    "#D97706",
+    "#2563EB",
+    "#DC2626",
+    "#7C3AED",
+    "#059669",
+]
 
 
-def inyectar_estilos_responsive():
-    """Aplica reglas CSS adaptables para escritorio, tabletas y teléfonos móviles."""
+def configurar_estilo_graficos():
+    """Configura un estilo editorial limpio y consistente para todas las gráficas Matplotlib."""
+    sns.set_theme(style="whitegrid")
+    mpl.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["DejaVu Sans", "Inter", "Segoe UI", "Arial"],
+            "axes.edgecolor": "#CBD5E1",
+            "axes.linewidth": 0.8,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.titlecolor": "#0F172A",
+            "axes.labelcolor": "#334155",
+            "xtick.color": "#475569",
+            "ytick.color": "#475569",
+            "grid.color": "#E2E8F0",
+            "grid.linestyle": "--",
+            "grid.linewidth": 0.7,
+            "figure.facecolor": "white",
+            "axes.facecolor": "white",
+        }
+    )
+
+
+configurar_estilo_graficos()
+
+
+def inyectar_estilos_profesionales():
+    """Inyecta sistema de diseño ejecutivo, tarjetas KPI, encabezados y reglas responsive."""
     st.markdown(
         """
         <style>
-        /* Contenedor principal fluido */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+        html, body, [class*="css"] {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        /* Contenedor principal */
         .block-container {
-            padding-top: 2.2rem;
-            padding-bottom: 2.5rem;
-            padding-left: 2rem;
-            padding-right: 2rem;
-            max-width: 1400px;
+            padding-top: 1.5rem;
+            padding-bottom: 3rem;
+            padding-left: 2.2rem;
+            padding-right: 2.2rem;
+            max-width: 1440px;
         }
 
-        /* Tipografía fluida con clamp() */
-        h1 {
-            font-size: clamp(1.45rem, 2.6vw, 2.25rem) !important;
-            line-height: 1.25 !important;
+        /* Banner Hero Ejecutivo */
+        .hero-banner {
+            background: linear-gradient(135deg, #0B2545 0%, #134074 55%, #0D9488 100%);
+            border-radius: 16px;
+            padding: 1.75rem 2rem;
+            color: #FFFFFF;
+            margin-bottom: 1.35rem;
+            box-shadow: 0 10px 25px -5px rgba(15, 61, 94, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.12);
         }
-        h2 {
-            font-size: clamp(1.2rem, 2vw, 1.65rem) !important;
-            line-height: 1.3 !important;
+        .hero-badge {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #E0F2FE;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            padding: 0.28rem 0.75rem;
+            border-radius: 999px;
+            margin-bottom: 0.65rem;
         }
-        h3 {
-            font-size: clamp(1.05rem, 1.6vw, 1.3rem) !important;
-            line-height: 1.35 !important;
+        .hero-title {
+            font-size: clamp(1.35rem, 2.5vw, 2.05rem);
+            font-weight: 800;
+            line-height: 1.2;
+            margin: 0 0 0.5rem 0;
+            color: #FFFFFF;
+            letter-spacing: -0.02em;
+        }
+        .hero-subtitle {
+            font-size: clamp(0.88rem, 1.15vw, 1.02rem);
+            line-height: 1.55;
+            color: rgba(241, 245, 249, 0.92);
+            margin: 0 0 0.9rem 0;
+            max-width: 920px;
+        }
+        .hero-meta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .hero-pill {
+            background: rgba(15, 23, 42, 0.32);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #F8FAFC;
+            font-size: 0.78rem;
+            font-weight: 500;
+            padding: 0.25rem 0.65rem;
+            border-radius: 8px;
         }
 
-        /* Tarjetas de métricas adaptables sin truncamiento de texto */
-        [data-testid="stMetric"] {
-            background-color: rgba(128, 128, 128, 0.07);
-            border: 1px solid rgba(128, 128, 128, 0.18);
+        /* Encabezados de sección con acento lateral */
+        .section-header {
+            border-left: 4px solid #0D9488;
+            padding-left: 0.85rem;
+            margin: 0.4rem 0 1rem 0;
+        }
+        .section-header h3 {
+            margin: 0;
+            font-size: clamp(1.08rem, 1.5vw, 1.32rem);
+            font-weight: 700;
+            color: inherit;
+        }
+        .section-header p {
+            margin: 0.2rem 0 0 0;
+            font-size: 0.88rem;
+            opacity: 0.82;
+        }
+
+        /* Tarjetas de dimensión en el simulador */
+        .dim-card-title {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.98rem;
+            font-weight: 700;
+            padding: 0.55rem 0.85rem;
             border-radius: 10px;
-            padding: 0.85rem 1rem;
+            margin: 0.4rem 0 0.75rem 0;
+            background: linear-gradient(90deg, rgba(19, 64, 116, 0.11) 0%, rgba(13, 148, 136, 0.06) 100%);
+            border-left: 4px solid #134074;
+        }
+
+        /* Tarjetas de métricas KPI estilizadas */
+        [data-testid="stMetric"] {
+            background: linear-gradient(180deg, rgba(248, 250, 252, 0.06) 0%, rgba(148, 163, 184, 0.08) 100%);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-top: 3px solid #0D9488;
+            border-radius: 12px;
+            padding: 0.95rem 1.1rem;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
             height: 100%;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        [data-testid="stMetric"]:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.09);
         }
         [data-testid="stMetricLabel"] p {
-            font-size: clamp(0.78rem, 1vw, 0.92rem) !important;
+            font-size: clamp(0.76rem, 0.95vw, 0.88rem) !important;
+            font-weight: 600 !important;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            opacity: 0.82;
             white-space: normal !important;
             word-break: break-word !important;
         }
         [data-testid="stMetricValue"] div {
-            font-size: clamp(1.1rem, 2vw, 1.65rem) !important;
+            font-size: clamp(1.12rem, 1.9vw, 1.62rem) !important;
+            font-weight: 800 !important;
             white-space: normal !important;
             word-break: break-word !important;
             line-height: 1.2 !important;
         }
         [data-testid="stMetricDelta"] div {
-            font-size: clamp(0.75rem, 0.95vw, 0.88rem) !important;
+            font-size: clamp(0.75rem, 0.9vw, 0.86rem) !important;
+            font-weight: 600 !important;
         }
 
-        /* Pestañas con desplazamiento horizontal táctil en pantallas estrechas */
+        /* Pestañas tipo cápsula moderna */
         [data-baseweb="tab-list"] {
+            background-color: rgba(148, 163, 184, 0.10);
+            padding: 0.35rem;
+            border-radius: 12px;
+            gap: 0.35rem;
             overflow-x: auto !important;
             overflow-y: hidden !important;
             flex-wrap: nowrap !important;
             -webkit-overflow-scrolling: touch;
             scrollbar-width: thin;
-            gap: 0.25rem;
+            border-bottom: none !important;
         }
         [data-baseweb="tab"] {
+            border-radius: 9px !important;
+            padding: 0.52rem 1rem !important;
+            font-weight: 600 !important;
             white-space: nowrap !important;
             flex-shrink: 0 !important;
-            padding-left: 0.85rem !important;
-            padding-right: 0.85rem !important;
+            border-bottom: none !important;
+            transition: background-color 0.15s ease;
+        }
+        [aria-selected="true"][data-baseweb="tab"] {
+            background-color: #134074 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 2px 6px rgba(19, 64, 116, 0.28);
+        }
+        [aria-selected="true"][data-baseweb="tab"] p {
+            color: #FFFFFF !important;
         }
 
-        /* Gráficos e imágenes siempre contenidos al 100% del ancho */
+        /* Sidebar más limpio */
+        [data-testid="stSidebar"] {
+            border-right: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .sidebar-brand {
+            background: linear-gradient(135deg, #0B2545 0%, #134074 100%);
+            color: #FFFFFF;
+            padding: 0.9rem 1rem;
+            border-radius: 12px;
+            margin-bottom: 0.85rem;
+        }
+        .sidebar-brand-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            margin: 0;
+        }
+        .sidebar-brand-sub {
+            font-size: 0.76rem;
+            opacity: 0.85;
+            margin: 0.2rem 0 0 0;
+        }
+
+        /* Botones de descarga estilizados */
+        .stDownloadButton button {
+            border-radius: 10px !important;
+            font-weight: 600 !important;
+            border: 1px solid #134074 !important;
+            transition: all 0.15s ease;
+        }
+        .stDownloadButton button:hover {
+            background-color: #134074 !important;
+            color: #FFFFFF !important;
+        }
+
+        /* Gráficos e imágenes contenidos */
         [data-testid="stPyplotFigure"],
         [data-testid="stImage"] img,
         canvas {
             max-width: 100% !important;
             height: auto !important;
+            border-radius: 10px;
         }
 
-        /* Breakpoint Tablet (641px - 992px): cuadrícula 2x2 para filas de 4 columnas */
+        /* Pie de página institucional */
+        .footer-institucional {
+            margin-top: 2.5rem;
+            padding: 1rem 1.25rem;
+            border-top: 1px solid rgba(148, 163, 184, 0.25);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+            opacity: 0.8;
+        }
+
+        /* Breakpoint Tablet (641px - 992px) */
         @media (max-width: 992px) and (min-width: 641px) {
             .block-container {
                 padding-left: 1.25rem;
                 padding-right: 1.25rem;
+            }
+            .hero-banner {
+                padding: 1.35rem 1.5rem;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: wrap !important;
@@ -127,12 +332,16 @@ def inyectar_estilos_responsive():
             }
         }
 
-        /* Breakpoint Móvil (<= 640px): apilado vertical limpio y controles táctiles */
+        /* Breakpoint Móvil (<= 640px) */
         @media (max-width: 640px) {
             .block-container {
-                padding-top: 2.8rem;
+                padding-top: 2.6rem;
                 padding-left: 0.85rem;
                 padding-right: 0.85rem;
+            }
+            .hero-banner {
+                padding: 1.15rem 1.1rem;
+                border-radius: 12px;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-direction: column !important;
@@ -144,10 +353,13 @@ def inyectar_estilos_responsive():
                 min-width: 100% !important;
             }
             [data-testid="stMetric"] {
-                padding: 0.7rem 0.85rem;
+                padding: 0.75rem 0.9rem;
+            }
+            [data-baseweb="tab"] {
+                padding: 0.45rem 0.75rem !important;
             }
             [data-baseweb="tab"] p {
-                font-size: 0.85rem !important;
+                font-size: 0.82rem !important;
             }
         }
         </style>
@@ -156,7 +368,7 @@ def inyectar_estilos_responsive():
     )
 
 
-inyectar_estilos_responsive()
+inyectar_estilos_profesionales()
 
 # Nombres estándar de archivos esperados en la raíz del repositorio
 MODEL_PATH = Path("modelo_idh_centroamerica.pkl")
@@ -191,7 +403,6 @@ INDICADORES_PERFIL_DEFAULT = [
     "IDH",
 ]
 
-# Límites válidos por indicador para controles y proyecciones
 LIMITES_VARIABLES = {
     "Gross National Income Per Capita (2021 PPP$)": (1000.0, 45000.0),
     "Expected Years of Schooling (years)": (4.0, 18.0),
@@ -205,7 +416,6 @@ LIMITES_VARIABLES = {
     "Material footprint per capita (tonnes)": (1.0, 25.0),
 }
 
-# Etiquetas legibles en español para las 10 variables del modelo
 ETIQUETAS_VARIABLES = {
     "Gross National Income Per Capita (2021 PPP$)": "INB per Cápita (2021 PPA $)",
     "Expected Years of Schooling (years)": "Años Esperados de Escolaridad (años)",
@@ -220,13 +430,11 @@ ETIQUETAS_VARIABLES = {
     "IDH": "Índice de Desarrollo Humano (IDH)",
 }
 
-# Variables donde un valor MENOR representa una mejora social/sanitaria
 INDICADORES_INVERSOS = {
     "Maternal Mortality Ratio (deaths per 100,000 live births)",
     "Adolescent Birth Rate (births per 1,000 women ages 15-19)",
 }
 
-# Subregiones predefinidas de referencia para grupos de países
 GRUPOS_PREDEFINIDOS = {
     "Triángulo Norte (GT, HN, SV)": ["Guatemala", "Honduras", "El Salvador"],
     "CA-4 (GT, HN, SV, NI)": ["Guatemala", "Honduras", "El Salvador", "Nicaragua"],
@@ -301,10 +509,7 @@ def limpiar_base_panel(df_raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def reconstruir_bundle_compatible(df_raw: pd.DataFrame) -> dict:
-    """
-    Reconstruye los artefactos de ML con los mismos hiperparámetros del notebook
-    cuando existe incompatibilidad de versiones de scikit-learn en el archivo .pkl.
-    """
+    """Reconstruye los artefactos de ML con los mismos hiperparámetros ante cambios de versión."""
     df = limpiar_base_panel(df_raw)
     preprocessor = ColumnTransformer(
         transformers=[("num", StandardScaler(), NUMERIC_FEATURES_DEFAULT)]
@@ -474,10 +679,7 @@ def proyectar_pais_individual(
 
 
 def agregar_grupo_por_anio(df_panel: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
-    """
-    Consolida un conjunto de países por año mediante promedio ponderado por población
-    para indicadores per cápita/tasas, manteniendo la escala poblacional compatible con el modelo ML.
-    """
+    """Consolida un conjunto de países por año mediante promedio ponderado por población."""
     features = _bundle["numeric_features"]
     pop_col = "Population, total (millions)"
     filas = []
@@ -490,7 +692,6 @@ def agregar_grupo_por_anio(df_panel: pd.DataFrame, _bundle: dict) -> pd.DataFram
         fila_vals = {}
         for col in features:
             if col == pop_col:
-                # Se usa población media por país para mantener coherencia de escala en StandardScaler
                 fila_vals[col] = float(np.mean(pesos))
             else:
                 vals = grupo[col].to_numpy(dtype=float)
@@ -524,34 +725,24 @@ def construir_escenario_multinivel(
     anio_objetivo: int,
     valores_finales_usuario: dict = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """
-    Genera:
-      1) df_hist_consolidado: serie histórica (<= anio_base) de la entidad (país, grupo o región).
-      2) df_trayectoria: trayectoria proyectada (anio_base .. anio_objetivo) ajustada si el usuario movió controles.
-      3) df_detalle_paises: proyección por país individual para desglose comparativo.
-    """
+    """Genera serie histórica consolidada, trayectoria proyectada y desglose por país."""
     features = _bundle["numeric_features"]
 
-    # 1. Histórico consolidado de los países seleccionados
     df_hist_sub = df_model[
         (df_model["country_name"].isin(paises_objetivo)) & (df_model["year"] <= anio_base)
     ].copy()
     df_hist_consolidado = agregar_grupo_por_anio(df_hist_sub, _bundle)
 
-    # 2. Proyección individual de cada país integrante
     lista_proj_paises = [
         proyectar_pais_individual(df_model, _bundle, p, anio_base, anio_objetivo)
         for p in paises_objetivo
     ]
     df_detalle_paises = pd.concat(lista_proj_paises, ignore_index=True)
-
-    # 3. Trayectoria tendencial consolidada del grupo/país/región
     df_tend_consolidada = agregar_grupo_por_anio(df_detalle_paises, _bundle)
 
     if valores_finales_usuario is None:
         return df_hist_consolidado, df_tend_consolidada, df_detalle_paises
 
-    # Interpolación suave si el usuario editó indicadores para el año objetivo
     horizonte = max(int(anio_objetivo - anio_base), 1)
     tendencia_obj = df_tend_consolidada.iloc[-1]
     filas_ajustadas = []
@@ -631,12 +822,26 @@ def generar_tabla_brechas(
 
 
 # ---------------------------------------------------------------------------
-# Encabezado Principal
+# Banner Hero Ejecutivo
 # ---------------------------------------------------------------------------
-st.title("🌎 Predictor y Simulador de Escenarios del IDH en Centroamérica")
 st.markdown(
-    "Sistema interactivo de **Machine Learning (K-Means, SVM y Árboles de Decisión)** para realizar "
-    "**pronósticos futuros (> 2023)** a nivel de **país individual, grupo de países o región completa**."
+    """
+    <div class="hero-banner">
+        <div class="hero-badge">UNAH Campus Comayagua · Inteligencia Artificial</div>
+        <h1 class="hero-title">🌎 Observatorio y Predictor del IDH en Centroamérica</h1>
+        <p class="hero-subtitle">
+            Plataforma analítica de aprendizaje automático para el pronóstico longitudinal (&gt; 2023),
+            segmentación estructural y simulación de políticas públicas a escala nacional, grupal y regional.
+        </p>
+        <div class="hero-meta-row">
+            <span class="hero-pill">⚙️ K-Means (K=3)</span>
+            <span class="hero-pill">🧠 SVM (Kernel RBF)</span>
+            <span class="hero-pill">🌳 Árbol de Decisión</span>
+            <span class="hero-pill">📊 Metodología PNUD (1990–2050)</span>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 # ---------------------------------------------------------------------------
@@ -645,14 +850,12 @@ st.markdown(
 bundle, metadata, estado_carga, detalle_error = cargar_artefactos()
 
 if estado_carga == "missing_pkl":
-    st.error(
-        "⚠️ No se encontró el archivo **`modelo_idh_centroamerica.pkl`** en la carpeta raíz del proyecto."
-    )
+    st.error("⚠️ No se encontró el archivo **`modelo_idh_centroamerica.pkl`** en la carpeta raíz del proyecto.")
     st.info(
         "Asegúrate de colocar en la misma carpeta que `app.py` los siguientes archivos:\n"
-        "- `modelo_idh_centroamerica.pkl` (modelo serializado desde Google Colab)\n"
-        "- `model_metadata.json` (metadatos y métricas de validación)\n"
-        "- `centroamerica.csv` (dataset histórico panel 1990–2023)"
+        "- `modelo_idh_centroamerica.pkl`\n"
+        "- `model_metadata.json`\n"
+        "- `centroamerica.csv`"
     )
     st.stop()
 
@@ -671,7 +874,7 @@ else:
         df_raw = pd.read_csv(archivo_subido)
 
 if df_raw is None:
-    st.warning("Por favor agrega **`centroamerica.csv`** a la carpeta del proyecto (o súbelo en el panel izquierdo) para habilitar el predictor.")
+    st.warning("Por favor agrega **`centroamerica.csv`** a la carpeta del proyecto para habilitar el sistema.")
     st.stop()
 
 df_model = preparar_dataset(df_raw, bundle)
@@ -680,12 +883,20 @@ mapeo_desarrollo = bundle["mapeo_desarrollo"]
 perfil_clusters = bundle["perfil_clusters"]
 
 # ---------------------------------------------------------------------------
-# Barra Lateral: Alcance (País / Grupo / Regional), Año Base y Año a Pronosticar
+# Barra Lateral: Panel de Control Ejecutivo
 # ---------------------------------------------------------------------------
-st.sidebar.header("⚙️ Configuración del Pronóstico")
+st.sidebar.markdown(
+    """
+    <div class="sidebar-brand">
+        <p class="sidebar-brand-title">⚙️ Panel de Configuración</p>
+        <p class="sidebar-brand-sub">Parámetros territoriales y horizonte temporal</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 paises_disponibles = sorted(df_model["country_name"].unique().tolist())
-anio_max_dataset = int(df_model["year"].max())  # 2023
+anio_max_dataset = int(df_model["year"].max())
 
 alcance_prediccion = st.sidebar.radio(
     "1. Alcance del pronóstico:",
@@ -729,9 +940,8 @@ else:
     paises_objetivo = list(paises_disponibles)
     nombre_entidad = "Región Centroamericana (7 países)"
     etiqueta_corto = "Centroamérica (Regional)"
-    st.sidebar.caption(f"Incluye: {', '.join(paises_objetivo)}")
+    st.sidebar.caption(f"Integrantes: {', '.join(paises_objetivo)}")
 
-# Años históricos comunes disponibles para los países seleccionados
 anios_comunes = sorted(
     set.intersection(
         *(set(df_model[df_model["country_name"] == p]["year"].unique()) for p in paises_objetivo)
@@ -744,8 +954,7 @@ anio_seleccionado = st.sidebar.selectbox(
     index=0,
 )
 
-# Selector obligatorio arriba de 2023 para pronósticos futuros
-anio_min_pronostico = max(anio_max_dataset + 1, int(anio_seleccionado) + 1)  # >= 2024
+anio_min_pronostico = max(anio_max_dataset + 1, int(anio_seleccionado) + 1)
 anio_default_pronostico = min(max(2030, anio_min_pronostico), 2050)
 anio_prediccion = st.sidebar.slider(
     f"3. Año a pronosticar (> {anio_max_dataset}):",
@@ -757,7 +966,6 @@ anio_prediccion = st.sidebar.slider(
 )
 horizonte_anios = int(anio_prediccion - anio_seleccionado)
 
-# Construir escenario tendencial base para la entidad seleccionada
 df_hist_entidad, df_tray_tendencial, df_detalle_paises = construir_escenario_multinivel(
     df_model=df_model,
     _bundle=bundle,
@@ -772,10 +980,7 @@ registro_tendencial_objetivo = df_tray_tendencial.iloc[-1]
 
 st.sidebar.markdown("---")
 st.sidebar.subheader(f"📌 Resumen: {etiqueta_corto}")
-st.sidebar.metric(
-    f"IDH Base ({anio_seleccionado})",
-    f"{registro_base['IDH']:.4f}",
-)
+st.sidebar.metric(f"IDH Base ({anio_seleccionado})", f"{registro_base['IDH']:.4f}")
 delta_tend = round(float(registro_tendencial_objetivo["IDH"]) - float(registro_base["IDH"]), 4)
 st.sidebar.metric(
     f"Pronóstico Tendencial ({anio_prediccion})",
@@ -786,19 +991,16 @@ st.sidebar.write(f"**Nivel Base ({anio_seleccionado}):** `{registro_base['KMeans
 st.sidebar.write(f"**Pronóstico SVM ({anio_prediccion}):** `{registro_tendencial_objetivo['SVM']}`")
 if len(paises_objetivo) > 1:
     st.sidebar.caption(
-        f"Población total ({anio_prediccion}): {registro_tendencial_objetivo['Poblacion_Acumulada_M']:.2f} M hab."
+        f"Población acumulada ({anio_prediccion}): {registro_tendencial_objetivo['Poblacion_Acumulada_M']:.2f} M hab."
     )
 st.sidebar.caption(f"Clasificación PNUD {anio_prediccion}: {categoria_pnud(registro_tendencial_objetivo['IDH'])}")
 
 if estado_carga == "fallback":
     st.sidebar.markdown("---")
-    st.sidebar.caption(
-        "ℹ️ Modo de compatibilidad activo: los modelos se sincronizaron automáticamente con la versión de "
-        "scikit-learn del servidor."
-    )
+    st.sidebar.caption("ℹ️ Sincronización automática de entorno scikit-learn activa.")
 
 # ---------------------------------------------------------------------------
-# Navegación por Pestañas
+# Navegación Principal por Pestañas
 # ---------------------------------------------------------------------------
 tab_sim, tab_metas, tab_eda, tab_info = st.tabs(
     [
@@ -813,15 +1015,18 @@ tab_sim, tab_metas, tab_eda, tab_info = st.tabs(
 # PESTAÑA 1: PRONÓSTICO FUTURO (> 2023) Y SIMULADOR POR PAÍS / GRUPO / REGIÓN
 # ===========================================================================
 with tab_sim:
-    st.subheader(f"Pronóstico para {nombre_entidad} — Año {anio_prediccion}")
-    st.caption(
-        f"Horizonte de proyección: **+{horizonte_anios} año{'s' if horizonte_anios > 1 else ''}** "
-        f"desde el año base **{anio_seleccionado}**. "
-        + (
-            "Los indicadores de grupo/región se consolidan mediante promedio ponderado por población."
-            if len(paises_objetivo) > 1
-            else "Ajusta cualquier indicador para simular escenarios alternativos de política pública."
-        )
+    st.markdown(
+        f"""
+        <div class="section-header">
+            <h3>Pronóstico Multidimensional — {nombre_entidad} ({anio_prediccion})</h3>
+            <p>
+                Horizonte de proyección: <strong>+{horizonte_anios} año{'s' if horizonte_anios > 1 else ''}</strong>
+                desde el año base <strong>{anio_seleccionado}</strong>.
+                {'Consolidación ponderada por población.' if len(paises_objetivo) > 1 else 'Ajusta los indicadores para evaluar escenarios de política pública.'}
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     modo_init = st.radio(
@@ -841,10 +1046,10 @@ with tab_sim:
         f"{'proy' if usar_proyeccion else 'base'}"
     )
 
-    col_d1, col_d2 = st.columns(2)
+    col_d1, col_d2 = st.columns(2, gap="large")
 
     with col_d1:
-        st.markdown("#### 💰 Dimensión Económica")
+        st.markdown('<div class="dim-card-title">💰 Dimensión Económica</div>', unsafe_allow_html=True)
         valores_simulados["Gross National Income Per Capita (2021 PPP$)"] = st.slider(
             ETIQUETAS_VARIABLES["Gross National Income Per Capita (2021 PPP$)"],
             min_value=1000.0,
@@ -854,7 +1059,7 @@ with tab_sim:
             key=f"gni_{clave_estado}",
         )
 
-        st.markdown("#### 🎓 Dimensión Educativa")
+        st.markdown('<div class="dim-card-title">🎓 Dimensión Educativa</div>', unsafe_allow_html=True)
         valores_simulados["Expected Years of Schooling (years)"] = st.slider(
             ETIQUETAS_VARIABLES["Expected Years of Schooling (years)"],
             min_value=4.0,
@@ -881,7 +1086,7 @@ with tab_sim:
         )
 
     with col_d2:
-        st.markdown("#### 🏥 Dimensión de Salud y Demografía")
+        st.markdown('<div class="dim-card-title">🏥 Dimensión de Salud y Demografía</div>', unsafe_allow_html=True)
         valores_simulados["Life Expectancy at Birth (years)"] = st.slider(
             ETIQUETAS_VARIABLES["Life Expectancy at Birth (years)"],
             min_value=50.0,
@@ -920,7 +1125,7 @@ with tab_sim:
             key=f"pop_{clave_estado}",
         )
 
-        st.markdown("#### 🌱 Dimensión Ambiental")
+        st.markdown('<div class="dim-card-title">🌱 Dimensión Ambiental</div>', unsafe_allow_html=True)
         valores_simulados["Carbon dioxide emissions per capita (production) (tonnes)"] = st.slider(
             ETIQUETAS_VARIABLES["Carbon dioxide emissions per capita (production) (tonnes)"],
             min_value=0.1,
@@ -944,7 +1149,6 @@ with tab_sim:
     probs_svm = eval_final["probs_svm"]
     delta_idh = round(eval_final["IDH"] - float(registro_base["IDH"]), 4)
 
-    # Trayectoria completa desde anio_seleccionado hasta anio_prediccion
     _, df_trayectoria_final, _ = construir_escenario_multinivel(
         df_model=df_model,
         _bundle=bundle,
@@ -955,7 +1159,15 @@ with tab_sim:
     )
 
     st.markdown("---")
-    st.subheader(f"📊 Resultados del Pronóstico ({etiqueta_corto}) — Año {anio_prediccion}")
+    st.markdown(
+        f"""
+        <div class="section-header">
+            <h3>📊 Resultados del Pronóstico ({etiqueta_corto}) — Año {anio_prediccion}</h3>
+            <p>Dictamen integrado del cálculo normativo PNUD y los tres modelos de aprendizaje automático</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric(
@@ -977,7 +1189,6 @@ with tab_sim:
         value=eval_final["KMeans"],
     )
 
-    # Alerta de transición estructural entre anio_seleccionado y anio_prediccion
     nivel_base_str = str(registro_base["KMeans"])
     transiciones = df_trayectoria_final[df_trayectoria_final["SVM"] != nivel_base_str]
     if not transiciones.empty:
@@ -993,15 +1204,17 @@ with tab_sim:
             f"se mantiene dentro del segmento **{eval_final['SVM']}** (variación de IDH: **{delta_idh:+.4f}**)."
         )
 
-    # Gráfico longitudinal: Histórico consolidado (1990-Base) + Trayectoria Pronosticada hasta Año Objetivo
-    fig_proj, ax_proj = plt.subplots(figsize=(10.5, 4.1))
+    # Gráfico longitudinal: Histórico consolidado (1990-Base) + Trayectoria Pronosticada
+    fig_proj, ax_proj = plt.subplots(figsize=(10.5, 4.2))
+    ax_proj.axvspan(anio_seleccionado, anio_prediccion, color="#0D9488", alpha=0.06, label="Horizonte de Pronóstico")
+
     ax_proj.plot(
         df_hist_entidad["year"],
         df_hist_entidad["IDH"],
         marker="o",
         markersize=4,
-        linewidth=2.2,
-        color="#264653",
+        linewidth=2.3,
+        color=PALETA_EJECUTIVA["primario"],
         label=f"Histórico {etiqueta_corto} ({int(df_hist_entidad['year'].min())}–{anio_seleccionado})",
     )
     ax_proj.plot(
@@ -1010,53 +1223,56 @@ with tab_sim:
         linestyle="--",
         marker="o",
         markersize=5,
-        linewidth=2.4,
-        color="#2a9d8f",
+        linewidth=2.5,
+        color=PALETA_EJECUTIVA["acento"],
         label=f"Pronóstico {etiqueta_corto} ({anio_seleccionado}–{anio_prediccion})",
     )
 
-    # Si es grupo o región, mostrar de fondo las curvas proyectadas individuales de cada país
     if len(paises_objetivo) > 1:
-        for p_item in paises_objetivo:
+        for idx_p, p_item in enumerate(paises_objetivo):
             df_p_sub = df_detalle_paises[df_detalle_paises["country_name"] == p_item]
             ax_proj.plot(
                 df_p_sub["year"],
                 df_p_sub["IDH"],
                 linestyle=":",
-                linewidth=1.1,
-                alpha=0.55,
+                linewidth=1.15,
+                alpha=0.6,
+                color=PALETA_PAISES[idx_p % len(PALETA_PAISES)],
                 label=f"{p_item} (tendencia)",
             )
 
     ax_proj.scatter(
         [anio_prediccion],
         [eval_final["IDH"]],
-        color="#e76f51",
-        s=115,
+        color=PALETA_EJECUTIVA["peligro"],
+        edgecolors="white",
+        linewidths=1.5,
+        s=130,
         zorder=5,
-        label=f"Pronóstico {anio_prediccion}: {eval_final['IDH']:.4f}",
+        label=f"Meta {anio_prediccion}: {eval_final['IDH']:.4f}",
     )
 
     for umbral, etiqueta_u, color_u in [
-        (0.550, "Umbral Medio (0.550)", "#e9c46a"),
-        (0.700, "Umbral Alto (0.700)", "#2a9d8f"),
-        (0.800, "Umbral Muy Alto (0.800)", "#1d3557"),
+        (0.550, "Umbral Medio (0.550)", "#D97706"),
+        (0.700, "Umbral Alto (0.700)", "#0D9488"),
+        (0.800, "Umbral Muy Alto (0.800)", "#1E3A8A"),
     ]:
         ax_proj.axhline(umbral, linestyle="-.", linewidth=0.95, color=color_u, alpha=0.8, label=etiqueta_u)
 
     ax_proj.set_title(
         f"Evolución Histórica y Pronóstico del IDH — {etiqueta_corto} (1990–{anio_prediccion})",
         fontweight="bold",
+        fontsize=11.5,
+        pad=12,
     )
-    ax_proj.set_xlabel("Año")
-    ax_proj.set_ylabel("Índice de Desarrollo Humano (IDH)")
+    ax_proj.set_xlabel("Año", fontweight="semibold")
+    ax_proj.set_ylabel("Índice de Desarrollo Humano (IDH)", fontweight="semibold")
     ax_proj.set_ylim(0.42, 0.90)
     ax_proj.legend(bbox_to_anchor=(0.5, -0.24), loc="upper center", ncol=3, frameon=True, fontsize=8.2)
     plt.tight_layout()
     st.pyplot(fig_proj, use_container_width=True)
     plt.close(fig_proj)
 
-    # Desglose por país cuando el alcance es Grupo de países o Regional
     if len(paises_objetivo) > 1:
         st.markdown(f"#### 🌐 Desglose Individual por País Integrante ({anio_seleccionado} vs. {anio_prediccion})")
         filas_paises_resumen = []
@@ -1080,8 +1296,7 @@ with tab_sim:
         )
         st.dataframe(df_resumen_integrantes, use_container_width=True, hide_index=True)
 
-    # Visualización de subíndices PNUD y probabilidades SVM
-    col_g1, col_g2 = st.columns(2)
+    col_g1, col_g2 = st.columns(2, gap="large")
 
     with col_g1:
         df_sub = pd.DataFrame(
@@ -1101,17 +1316,44 @@ with tab_sim:
                 ],
             }
         )
-        fig_sub, ax_sub = plt.subplots(figsize=(6, 4))
+        fig_sub, ax_sub = plt.subplots(figsize=(6, 4.1))
         x_idx = np.arange(len(df_sub))
-        width = 0.35
-        ax_sub.bar(x_idx - width / 2, df_sub["Base"], width, label=f"Base ({anio_seleccionado})", color="#7f8c8d")
-        ax_sub.bar(x_idx + width / 2, df_sub["Pronóstico"], width, label=f"Pronóstico ({anio_prediccion})", color="#2a9d8f")
+        width = 0.34
+        b1 = ax_sub.bar(
+            x_idx - width / 2,
+            df_sub["Base"],
+            width,
+            label=f"Base ({anio_seleccionado})",
+            color="#94A3B8",
+            edgecolor="none",
+        )
+        b2 = ax_sub.bar(
+            x_idx + width / 2,
+            df_sub["Pronóstico"],
+            width,
+            label=f"Pronóstico ({anio_prediccion})",
+            color=PALETA_EJECUTIVA["secundario"],
+            edgecolor="none",
+        )
+        for bars_grp in (b1, b2):
+            for bar in bars_grp:
+                h = bar.get_height()
+                ax_sub.text(
+                    bar.get_x() + bar.get_width() / 2,
+                    h + 0.018,
+                    f"{h:.3f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.8,
+                    fontweight="semibold",
+                    color="#1E293B",
+                )
         ax_sub.set_xticks(x_idx)
-        ax_sub.set_xticklabels(df_sub["Dimensión"])
-        ax_sub.set_ylim(0, 1.05)
-        ax_sub.set_ylabel("Valor del Índice (0 - 1)")
-        ax_sub.set_title(f"Subíndices del IDH: {anio_seleccionado} vs. {anio_prediccion}", fontweight="bold")
-        ax_sub.legend()
+        ax_sub.set_xticklabels(df_sub["Dimensión"], fontweight="semibold")
+        ax_sub.set_ylim(0, 1.12)
+        ax_sub.set_ylabel("Valor del Índice (0 - 1)", fontweight="semibold")
+        ax_sub.set_title(f"Subíndices del IDH: {anio_seleccionado} vs. {anio_prediccion}", fontweight="bold", pad=10)
+        ax_sub.legend(frameon=True)
         plt.tight_layout()
         st.pyplot(fig_sub, use_container_width=True)
         plt.close(fig_sub)
@@ -1122,20 +1364,27 @@ with tab_sim:
         df_probs["Nivel de Desarrollo"] = pd.Categorical(df_probs["Nivel de Desarrollo"], categories=orden_niveles, ordered=True)
         df_probs = df_probs.sort_values("Nivel de Desarrollo")
 
-        fig_prob, ax_prob = plt.subplots(figsize=(6, 4))
-        colores_bar = ["#e76f51", "#f4a261", "#2a9d8f"]
-        bars = ax_prob.barh(df_probs["Nivel de Desarrollo"], df_probs["Probabilidad (%)"], color=colores_bar)
-        ax_prob.set_xlim(0, 112)
-        ax_prob.set_xlabel("Probabilidad Estimada (%)")
-        ax_prob.set_title(f"Probabilidad por Nivel (SVM) — Año {anio_prediccion}", fontweight="bold")
+        fig_prob, ax_prob = plt.subplots(figsize=(6, 4.1))
+        colores_bar = [PALETA_EJECUTIVA["peligro"], PALETA_EJECUTIVA["alerta"], PALETA_EJECUTIVA["acento"]]
+        bars = ax_prob.barh(df_probs["Nivel de Desarrollo"], df_probs["Probabilidad (%)"], color=colores_bar, height=0.55)
+        ax_prob.set_xlim(0, 115)
+        ax_prob.set_xlabel("Probabilidad Estimada (%)", fontweight="semibold")
+        ax_prob.set_title(f"Distribución de Confianza SVM — Año {anio_prediccion}", fontweight="bold", pad=10)
         for bar in bars:
             w = bar.get_width()
-            ax_prob.text(w + 1.5, bar.get_y() + bar.get_height() / 2, f"{w:.1f}%", va="center", fontsize=9)
+            ax_prob.text(
+                w + 1.8,
+                bar.get_y() + bar.get_height() / 2,
+                f"{w:.1f}%",
+                va="center",
+                fontsize=9,
+                fontweight="bold",
+                color="#1E293B",
+            )
         plt.tight_layout()
         st.pyplot(fig_prob, use_container_width=True)
         plt.close(fig_prob)
 
-    # Tabla resumen año por año y descarga CSV
     with st.expander(f"📋 Ver serie pronosticada año por año ({anio_seleccionado}–{anio_prediccion})"):
         cols_tabla_tray = ["year", "IDH", "SVM", "Confianza_SVM", "Arbol_Decision", "KMeans"]
         df_tray_vista = df_trayectoria_final[cols_tabla_tray].rename(
@@ -1163,9 +1412,18 @@ with tab_sim:
 # PESTAÑA 2: CALCULADORA DE BRECHAS Y METAS DE TRANSICIÓN
 # ===========================================================================
 with tab_metas:
-    st.subheader(
-        f"Calculadora de Brechas Estructurales — {etiqueta_corto} "
-        f"(Meta al año {anio_prediccion}, horizonte {horizonte_anios} año{'s' if horizonte_anios > 1 else ''})"
+    st.markdown(
+        f"""
+        <div class="section-header">
+            <h3>🎯 Calculadora de Brechas Estructurales — {etiqueta_corto}</h3>
+            <p>
+                Cuantificación de metas al año <strong>{anio_prediccion}</strong>
+                (horizonte de <strong>{horizonte_anios} año{'s' if horizonte_anios > 1 else ''}</strong>)
+                respecto a los centroides de referencia K-Means.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     punto_referencia_brecha = st.radio(
@@ -1233,7 +1491,15 @@ with tab_metas:
 # PESTAÑA 3: EXPLORADOR REGIONAL Y SERIES HISTÓRICAS (1990–2023)
 # ===========================================================================
 with tab_eda:
-    st.subheader("Análisis Longitudinal y Perfiles de Desarrollo en Centroamérica")
+    st.markdown(
+        """
+        <div class="section-header">
+            <h3>📈 Análisis Longitudinal y Perfiles de Desarrollo (1990–2023)</h3>
+            <p>Comparativa histórica regional y perfiles promedio extraídos por clustering K-Means</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     col_f1, col_f2 = st.columns([2, 1])
     with col_f1:
@@ -1253,19 +1519,26 @@ with tab_eda:
 
     if paises_graf:
         df_filtrado = df_model[df_model["country_name"].isin(paises_graf)]
-        fig_ts, ax_ts = plt.subplots(figsize=(10, 4.5))
+        fig_ts, ax_ts = plt.subplots(figsize=(10.5, 4.5))
         sns.lineplot(
             data=df_filtrado,
             x="year",
             y=ind_graf,
             hue="country_name",
+            palette=PALETA_PAISES[: len(paises_graf)],
             marker="o",
             markersize=4,
+            linewidth=2,
             ax=ax_ts,
         )
-        ax_ts.set_title(f"Evolución Histórica: {ETIQUETAS_VARIABLES.get(ind_graf, ind_graf)}", fontweight="bold")
-        ax_ts.set_xlabel("Año")
-        ax_ts.set_ylabel(ETIQUETAS_VARIABLES.get(ind_graf, ind_graf))
+        ax_ts.set_title(
+            f"Evolución Histórica: {ETIQUETAS_VARIABLES.get(ind_graf, ind_graf)}",
+            fontweight="bold",
+            fontsize=11.5,
+            pad=12,
+        )
+        ax_ts.set_xlabel("Año", fontweight="semibold")
+        ax_ts.set_ylabel(ETIQUETAS_VARIABLES.get(ind_graf, ind_graf), fontweight="semibold")
         ax_ts.legend(title="País", bbox_to_anchor=(0.5, -0.18), loc="upper center", ncol=4, frameon=True)
         plt.tight_layout()
         st.pyplot(fig_ts, use_container_width=True)
@@ -1282,7 +1555,16 @@ with tab_eda:
 # PESTAÑA 4: FICHA TÉCNICA Y VALIDACIÓN DEL MODELO
 # ===========================================================================
 with tab_info:
-    st.subheader("Arquitectura Híbrida de Machine Learning y Pronóstico Multinivel")
+    st.markdown(
+        """
+        <div class="section-header">
+            <h3>🧪 Arquitectura Híbrida de Machine Learning y Validación</h3>
+            <p>Especificaciones metodológicas y métricas de desempeño en entrenamiento y validación cruzada</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     st.markdown(
         """
         El sistema integra **proyección temporal futura (> 2023)** a escala de **país, grupo subregional o región**,
@@ -1302,11 +1584,13 @@ with tab_info:
 
     if metadata and "metricas_validacion" in metadata:
         mv = metadata["metricas_validacion"]
+        st.markdown("##### Métricas de Segmentación No Supervisada (K-Means)")
         c1, c2, c3 = st.columns(3)
-        c1.metric("Coeficiente de Silueta (K-Means)", f"{mv.get('kmeans_silueta', 'N/A')}")
+        c1.metric("Coeficiente de Silueta", f"{mv.get('kmeans_silueta', 'N/A')}")
         c2.metric("Índice Calinski-Harabasz", f"{mv.get('kmeans_calinski_harabasz', 'N/A')}")
         c3.metric("Índice Davies-Bouldin", f"{mv.get('kmeans_davies_bouldin', 'N/A')}")
 
+        st.markdown("##### Métricas de Clasificación Supervisada (SVM y Árbol de Decisión)")
         c4, c5, c6, c7 = st.columns(4)
         c4.metric("Accuracy Test — SVM (RBF)", f"{mv.get('svm_accuracy_test', 0)*100:.2f}%")
         c5.metric("CV 5-Folds — SVM (RBF)", f"{mv.get('svm_cv_mean', 0)*100:.2f}%")
@@ -1314,3 +1598,16 @@ with tab_info:
         c7.metric("CV 5-Folds — Árbol", f"{mv.get('dt_cv_mean', 0)*100:.2f}%")
     else:
         st.info("Coloca `model_metadata.json` en la raíz del repositorio para visualizar aquí las métricas registradas.")
+
+# ---------------------------------------------------------------------------
+# Pie de Página Institucional
+# ---------------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="footer-institucional">
+        <span><strong>Observatorio IDH Centroamérica</strong> · Proyecto Final de Inteligencia Artificial</span>
+        <span>Cristopher Alexander Flores Miranda &amp; Angel Gabriel Zavala Padilla · UNAH Campus Comayagua</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
