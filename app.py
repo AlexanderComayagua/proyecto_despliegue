@@ -16,6 +16,12 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 import streamlit as st
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.svm import SVC
 
 # ---------------------------------------------------------------------------
 # Configuración general de la página
@@ -31,8 +37,36 @@ sns.set_theme(style="whitegrid")
 
 # Nombres estándar de archivos esperados en la raíz del repositorio
 MODEL_PATH = Path("modelo_idh_centroamerica.pkl")
-METADATA_PATHS = [Path("model_metadata.json"), Path("metadata_idh_centroamerica.json")]
+METADATA_PATHS = [
+    Path("model_metadata.json"),
+    Path("model.metadata.json"),
+    Path("metadata_idh_centroamerica.json"),
+]
 DATA_PATH = Path("centroamerica.csv")
+
+NUMERIC_FEATURES_DEFAULT = [
+    "Gross National Income Per Capita (2021 PPP$)",
+    "Expected Years of Schooling (years)",
+    "Mean Years of Schooling (years)",
+    "Population with at least some secondary education (% ages 25 and older)",
+    "Life Expectancy at Birth (years)",
+    "Maternal Mortality Ratio (deaths per 100,000 live births)",
+    "Adolescent Birth Rate (births per 1,000 women ages 15-19)",
+    "Population, total (millions)",
+    "Carbon dioxide emissions per capita (production) (tonnes)",
+    "Material footprint per capita (tonnes)",
+]
+
+INDICADORES_PERFIL_DEFAULT = [
+    "Gross National Income Per Capita (2021 PPP$)",
+    "Expected Years of Schooling (years)",
+    "Mean Years of Schooling (years)",
+    "Life Expectancy at Birth (years)",
+    "Maternal Mortality Ratio (deaths per 100,000 live births)",
+    "Adolescent Birth Rate (births per 1,000 women ages 15-19)",
+    "Carbon dioxide emissions per capita (production) (tonnes)",
+    "IDH",
+]
 
 # Etiquetas legibles en español para las 10 variables del modelo
 ETIQUETAS_VARIABLES = {
@@ -93,26 +127,8 @@ def categoria_pnud(idh: float) -> str:
     return "Desarrollo Humano Muy Alto (>= 0.800)"
 
 
-@st.cache_resource
-def cargar_artefactos():
-    """Carga el paquete serializado .pkl y los metadatos JSON."""
-    if not MODEL_PATH.exists():
-        return None, None
-
-    bundle = joblib.load(MODEL_PATH)
-    metadata = {}
-    for meta_path in METADATA_PATHS:
-        if meta_path.exists():
-            with open(meta_path, "r", encoding="utf-8") as f:
-                metadata = json.load(f)
-            break
-
-    return bundle, metadata
-
-
-@st.cache_data
-def preparar_dataset(df_raw: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
-    """Aplica el mismo preprocesamiento del notebook de entrenamiento al dataset histórico."""
+def limpiar_base_panel(df_raw: pd.DataFrame) -> pd.DataFrame:
+    """Estandariza nombres, ordena el panel, calcula el IDH PNUD y consolida educación secundaria."""
     df = df_raw.copy()
     for col in ["country_code", "country_name"]:
         if col in df.columns:
@@ -120,7 +136,6 @@ def preparar_dataset(df_raw: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
 
     df = df.sort_values(by=["country_name", "year"]).drop_duplicates().reset_index(drop=True)
 
-    # Recalcular IDH oficial PNUD
     indice_salud = (df["Life Expectancy at Birth (years)"] - 20) / (85 - 20)
     indice_esc_esperada = np.minimum(df["Expected Years of Schooling (years)"], 18) / 18
     indice_esc_promedio = np.minimum(df["Mean Years of Schooling (years)"], 15) / 15
@@ -130,7 +145,6 @@ def preparar_dataset(df_raw: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
     ) / (np.log(75000) - np.log(100))
     df["IDH"] = ((indice_salud * indice_educacion * indice_ingresos) ** (1 / 3)).round(4)
 
-    # Consolidar educación secundaria (promedio ambos sexos) si aún no existe
     col_sec = "Population with at least some secondary education (% ages 25 and older)"
     if col_sec not in df.columns:
         df[col_sec] = (
@@ -138,13 +152,91 @@ def preparar_dataset(df_raw: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
             + df["Population with at least some secondary education, male (% ages 25 and older)"]
         ) / 2.0
 
-    # Asignar clúster y nivel de desarrollo con el preprocesador y K-Means serializados
+    return df
+
+
+def reconstruir_bundle_compatible(df_raw: pd.DataFrame) -> dict:
+    """
+    Reconstruye los artefactos de ML con los mismos hiperparámetros del notebook
+    cuando existe incompatibilidad de versiones de scikit-learn en el archivo .pkl.
+    """
+    df = limpiar_base_panel(df_raw)
+    preprocessor = ColumnTransformer(
+        transformers=[("num", StandardScaler(), NUMERIC_FEATURES_DEFAULT)]
+    )
+    X_prepared = preprocessor.fit_transform(df[NUMERIC_FEATURES_DEFAULT])
+
+    kmeans_model = KMeans(n_clusters=3, random_state=42, n_init=10)
+    kmeans_model.fit(X_prepared)
+    df["Cluster"] = kmeans_model.labels_
+
+    perfil_clusters = df.groupby("Cluster")[INDICADORES_PERFIL_DEFAULT].mean().round(2)
+
+    # Ordenar clústeres de menor a mayor IDH promedio para asignar etiquetas invariantes
+    orden_clusters = perfil_clusters["IDH"].sort_values().index.tolist()
+    nombres_niveles = ["Desarrollo Bajo", "Desarrollo Medio", "Desarrollo Alto"]
+    mapeo_desarrollo = {int(c): nombre for c, nombre in zip(orden_clusters, nombres_niveles)}
+
+    df["Nivel_Desarrollo"] = df["Cluster"].map(mapeo_desarrollo)
+    y = df["Nivel_Desarrollo"]
+
+    X_train, _, y_train, _ = train_test_split(
+        X_prepared, y, test_size=0.25, random_state=42, stratify=y
+    )
+
+    dt_model = DecisionTreeClassifier(max_depth=4, random_state=42)
+    dt_model.fit(X_train, y_train)
+
+    svm_model = SVC(kernel="rbf", C=1.0, probability=True, random_state=42)
+    svm_model.fit(X_train, y_train)
+
+    return {
+        "preprocessor": preprocessor,
+        "numeric_features": list(NUMERIC_FEATURES_DEFAULT),
+        "kmeans_model": kmeans_model,
+        "svm_model": svm_model,
+        "dt_model": dt_model,
+        "mapeo_desarrollo": mapeo_desarrollo,
+        "perfil_clusters": perfil_clusters,
+        "indicadores_perfil": list(INDICADORES_PERFIL_DEFAULT),
+    }
+
+
+@st.cache_resource
+def cargar_artefactos():
+    """Carga el paquete serializado .pkl y los metadatos JSON, con respaldo ante cambios de versión."""
+    metadata = {}
+    for meta_path in METADATA_PATHS:
+        if meta_path.exists():
+            with open(meta_path, "r", encoding="utf-8") as f:
+                metadata = json.load(f)
+            break
+
+    if not MODEL_PATH.exists():
+        return None, metadata, "missing_pkl", None
+
+    try:
+        bundle = joblib.load(MODEL_PATH)
+        return bundle, metadata, "pkl", None
+    except Exception as exc:
+        # Si hay AttributeError por diferencia de versión entre Colab y Streamlit Cloud,
+        # reconstruir el bundle idéntico desde centroamerica.csv si está disponible.
+        if DATA_PATH.exists():
+            df_local = pd.read_csv(DATA_PATH)
+            bundle = reconstruir_bundle_compatible(df_local)
+            return bundle, metadata, "fallback", str(exc)
+        return None, metadata, "error_pkl", str(exc)
+
+
+@st.cache_data
+def preparar_dataset(df_raw: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
+    """Aplica el preprocesamiento y asigna segmentos K-Means al dataset histórico."""
+    df = limpiar_base_panel(df_raw)
     features = _bundle["numeric_features"]
     X_scaled = _bundle["preprocessor"].transform(df[features])
     df["Cluster"] = _bundle["kmeans_model"].predict(X_scaled)
     mapeo = _bundle["mapeo_desarrollo"]
     df["Nivel_Desarrollo"] = df["Cluster"].map(mapeo)
-
     return df
 
 
@@ -197,9 +289,9 @@ st.markdown(
 # ---------------------------------------------------------------------------
 # Carga y verificación de artefactos
 # ---------------------------------------------------------------------------
-bundle, metadata = cargar_artefactos()
+bundle, metadata, estado_carga, detalle_error = cargar_artefactos()
 
-if bundle is None:
+if estado_carga == "missing_pkl":
     st.error(
         "⚠️ No se encontró el archivo **`modelo_idh_centroamerica.pkl`** en la carpeta raíz del proyecto."
     )
@@ -209,6 +301,11 @@ if bundle is None:
         "- `model_metadata.json` (metadatos y métricas de validación)\n"
         "- `centroamerica.csv` (dataset histórico panel 1990–2023)"
     )
+    st.stop()
+
+if estado_carga == "error_pkl":
+    st.error("⚠️ Error de compatibilidad al deserializar `modelo_idh_centroamerica.pkl` y no se encontró `centroamerica.csv`.")
+    st.code(detalle_error)
     st.stop()
 
 # Carga del dataset histórico (local o mediante uploader de respaldo en pruebas)
@@ -251,6 +348,13 @@ st.sidebar.subheader("📌 Estado Base Seleccionado")
 st.sidebar.metric("IDH Base (PNUD)", f"{registro_base['IDH']:.4f}")
 st.sidebar.write(f"**Segmento ML (K-Means):** `{registro_base['Nivel_Desarrollo']}`")
 st.sidebar.caption(f"Clasificación PNUD: {categoria_pnud(registro_base['IDH'])}")
+
+if estado_carga == "fallback":
+    st.sidebar.markdown("---")
+    st.sidebar.caption(
+        "ℹ️ Modo de compatibilidad activo: los modelos se sincronizaron automáticamente con la versión de "
+        "scikit-learn del servidor."
+    )
 
 # ---------------------------------------------------------------------------
 # Navegación por Pestañas (Según objetivos del Anteproyecto)
