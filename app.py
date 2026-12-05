@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Aplicación Web Interactiva (Diseño Responsive):
+Aplicación Web Interactiva (Diseño Responsive + Pronóstico por País, Grupo o Región > 2023):
 Modelo Predictivo y de Simulación de Escenarios del Índice de Desarrollo Humano (IDH)
 en Centroamérica mediante Machine Learning.
 
@@ -27,7 +27,7 @@ from sklearn.svm import SVC
 # Configuración general de la página (sidebar en 'auto' para móviles)
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Simulador IDH Centroamérica | ML",
+    page_title="Predictor y Simulador IDH Centroamérica | ML",
     page_icon="🌎",
     layout="wide",
     initial_sidebar_state="auto",
@@ -191,6 +191,20 @@ INDICADORES_PERFIL_DEFAULT = [
     "IDH",
 ]
 
+# Límites válidos por indicador para controles y proyecciones
+LIMITES_VARIABLES = {
+    "Gross National Income Per Capita (2021 PPP$)": (1000.0, 45000.0),
+    "Expected Years of Schooling (years)": (4.0, 18.0),
+    "Mean Years of Schooling (years)": (1.0, 15.0),
+    "Population with at least some secondary education (% ages 25 and older)": (5.0, 100.0),
+    "Life Expectancy at Birth (years)": (50.0, 85.0),
+    "Maternal Mortality Ratio (deaths per 100,000 live births)": (5.0, 300.0),
+    "Adolescent Birth Rate (births per 1,000 women ages 15-19)": (10.0, 160.0),
+    "Population, total (millions)": (0.1, 50.0),
+    "Carbon dioxide emissions per capita (production) (tonnes)": (0.1, 6.0),
+    "Material footprint per capita (tonnes)": (1.0, 25.0),
+}
+
 # Etiquetas legibles en español para las 10 variables del modelo
 ETIQUETAS_VARIABLES = {
     "Gross National Income Per Capita (2021 PPP$)": "INB per Cápita (2021 PPA $)",
@@ -200,7 +214,7 @@ ETIQUETAS_VARIABLES = {
     "Life Expectancy at Birth (years)": "Esperanza de Vida al Nacer (años)",
     "Maternal Mortality Ratio (deaths per 100,000 live births)": "Razón de Mortalidad Materna (por 100,000 nacidos vivos)",
     "Adolescent Birth Rate (births per 1,000 women ages 15-19)": "Tasa de Natalidad Adolescente (por 1,000 mujeres 15-19)",
-    "Population, total (millions)": "Población Total (millones)",
+    "Population, total (millions)": "Población Promedio por País (millones)",
     "Carbon dioxide emissions per capita (production) (tonnes)": "Emisiones de CO2 per Cápita (toneladas)",
     "Material footprint per capita (tonnes)": "Huella Material per Cápita (toneladas)",
     "IDH": "Índice de Desarrollo Humano (IDH)",
@@ -212,9 +226,17 @@ INDICADORES_INVERSOS = {
     "Adolescent Birth Rate (births per 1,000 women ages 15-19)",
 }
 
+# Subregiones predefinidas de referencia para grupos de países
+GRUPOS_PREDEFINIDOS = {
+    "Triángulo Norte (GT, HN, SV)": ["Guatemala", "Honduras", "El Salvador"],
+    "CA-4 (GT, HN, SV, NI)": ["Guatemala", "Honduras", "El Salvador", "Nicaragua"],
+    "Bloque Sur (CR, PA)": ["Costa Rica", "Panama"],
+    "Selección personalizada": None,
+}
+
 
 # ---------------------------------------------------------------------------
-# Funciones de cálculo del IDH (Metodología oficial PNUD) y carga de datos
+# Funciones de cálculo del IDH (Metodología oficial PNUD), proyección y carga
 # ---------------------------------------------------------------------------
 def calcular_componentes_idh(esperanza_vida: float, esc_esperada: float, esc_promedio: float, inb_pc: float) -> dict:
     """Calcula los índices dimensionales y el IDH según la media geométrica del PNUD."""
@@ -360,26 +382,237 @@ def preparar_dataset(df_raw: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
     return df
 
 
-def generar_tabla_brechas(registro_actual: pd.Series, perfil_clusters: pd.DataFrame, mapeo_desarrollo: dict, nivel_objetivo: str) -> pd.DataFrame:
-    """Calcula las brechas estructurales entre un registro actual y el centroide del nivel objetivo."""
+def evaluar_vector_ml(fila_vals: dict, _bundle: dict) -> dict:
+    """Evalúa un diccionario de 10 indicadores con SVM, Árbol de Decisión, K-Means e IDH PNUD."""
+    features = _bundle["numeric_features"]
+    comp_idh = calcular_componentes_idh(
+        esperanza_vida=fila_vals["Life Expectancy at Birth (years)"],
+        esc_esperada=fila_vals["Expected Years of Schooling (years)"],
+        esc_promedio=fila_vals["Mean Years of Schooling (years)"],
+        inb_pc=fila_vals["Gross National Income Per Capita (2021 PPP$)"],
+    )
+    df_vec = pd.DataFrame([fila_vals])[features]
+    X_vec_scaled = _bundle["preprocessor"].transform(df_vec)
+
+    pred_svm = _bundle["svm_model"].predict(X_vec_scaled)[0]
+    probs_svm = _bundle["svm_model"].predict_proba(X_vec_scaled)[0]
+    conf_svm = float(np.max(probs_svm) * 100.0)
+    pred_dt = _bundle["dt_model"].predict(X_vec_scaled)[0]
+    pred_km = _bundle["mapeo_desarrollo"][int(_bundle["kmeans_model"].predict(X_vec_scaled)[0])]
+
+    return {
+        "IDH": comp_idh["IDH"],
+        "Índice de Salud": comp_idh["Índice de Salud"],
+        "Índice de Educación": comp_idh["Índice de Educación"],
+        "Índice de Ingresos": comp_idh["Índice de Ingresos"],
+        "SVM": pred_svm,
+        "Confianza_SVM": round(conf_svm, 1),
+        "Arbol_Decision": pred_dt,
+        "KMeans": pred_km,
+        "probs_svm": probs_svm,
+    }
+
+
+def proyectar_pais_individual(
+    df_model: pd.DataFrame,
+    _bundle: dict,
+    pais: str,
+    anio_base: int,
+    anio_objetivo: int,
+) -> pd.DataFrame:
+    """Proyecta la trayectoria anual de un país individual desde anio_base hasta anio_objetivo."""
+    df_pais = df_model[(df_model["country_name"] == pais) & (df_model["year"] <= anio_base)].sort_values("year")
+    registro_base = df_pais[df_pais["year"] == anio_base].iloc[0]
+    df_ventana = df_pais.tail(15)
+
+    features = _bundle["numeric_features"]
+    pendientes = {}
+    x_hist = df_ventana["year"].to_numpy(dtype=float)
+
+    for col in features:
+        y_hist = df_ventana[col].to_numpy(dtype=float)
+        if len(x_hist) >= 2 and np.std(x_hist) > 0:
+            slope = float(np.polyfit(x_hist, y_hist, 1)[0])
+        else:
+            slope = 0.0
+        pendientes[col] = slope
+
+    horizonte = max(int(anio_objetivo - anio_base), 1)
+    factor_amortiguacion = 0.96
+
+    filas = []
+    for paso in range(0, horizonte + 1):
+        anio_curr = int(anio_base + paso)
+        if paso == 0:
+            fila_vals = {col: float(registro_base[col]) for col in features}
+        else:
+            f_paso = sum(factor_amortiguacion ** k for k in range(paso))
+            fila_vals = {}
+            for col in features:
+                val_b = float(registro_base[col])
+                v_min, v_max = LIMITES_VARIABLES.get(col, (-1e9, 1e9))
+                fila_vals[col] = float(np.clip(val_b + pendientes[col] * f_paso, v_min, v_max))
+
+        eval_ml = evaluar_vector_ml(fila_vals, _bundle)
+        filas.append(
+            {
+                "country_name": pais,
+                "year": anio_curr,
+                "IDH": eval_ml["IDH"],
+                "Índice de Salud": eval_ml["Índice de Salud"],
+                "Índice de Educación": eval_ml["Índice de Educación"],
+                "Índice de Ingresos": eval_ml["Índice de Ingresos"],
+                "SVM": eval_ml["SVM"],
+                "Confianza_SVM": eval_ml["Confianza_SVM"],
+                "Arbol_Decision": eval_ml["Arbol_Decision"],
+                "KMeans": eval_ml["KMeans"],
+                **fila_vals,
+            }
+        )
+
+    return pd.DataFrame(filas)
+
+
+def agregar_grupo_por_anio(df_panel: pd.DataFrame, _bundle: dict) -> pd.DataFrame:
+    """
+    Consolida un conjunto de países por año mediante promedio ponderado por población
+    para indicadores per cápita/tasas, manteniendo la escala poblacional compatible con el modelo ML.
+    """
+    features = _bundle["numeric_features"]
+    pop_col = "Population, total (millions)"
+    filas = []
+
+    for anio, grupo in df_panel.groupby("year"):
+        pesos = grupo[pop_col].to_numpy(dtype=float)
+        if np.sum(pesos) <= 0:
+            pesos = np.ones(len(grupo), dtype=float)
+
+        fila_vals = {}
+        for col in features:
+            if col == pop_col:
+                # Se usa población media por país para mantener coherencia de escala en StandardScaler
+                fila_vals[col] = float(np.mean(pesos))
+            else:
+                vals = grupo[col].to_numpy(dtype=float)
+                fila_vals[col] = float(np.average(vals, weights=pesos))
+
+        eval_ml = evaluar_vector_ml(fila_vals, _bundle)
+        filas.append(
+            {
+                "year": int(anio),
+                "Poblacion_Acumulada_M": round(float(np.sum(pesos)), 2),
+                "IDH": eval_ml["IDH"],
+                "Índice de Salud": eval_ml["Índice de Salud"],
+                "Índice de Educación": eval_ml["Índice de Educación"],
+                "Índice de Ingresos": eval_ml["Índice de Ingresos"],
+                "SVM": eval_ml["SVM"],
+                "Confianza_SVM": eval_ml["Confianza_SVM"],
+                "Arbol_Decision": eval_ml["Arbol_Decision"],
+                "KMeans": eval_ml["KMeans"],
+                **fila_vals,
+            }
+        )
+
+    return pd.DataFrame(filas).sort_values("year").reset_index(drop=True)
+
+
+def construir_escenario_multinivel(
+    df_model: pd.DataFrame,
+    _bundle: dict,
+    paises_objetivo: list,
+    anio_base: int,
+    anio_objetivo: int,
+    valores_finales_usuario: dict = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """
+    Genera:
+      1) df_hist_consolidado: serie histórica (<= anio_base) de la entidad (país, grupo o región).
+      2) df_trayectoria: trayectoria proyectada (anio_base .. anio_objetivo) ajustada si el usuario movió controles.
+      3) df_detalle_paises: proyección por país individual para desglose comparativo.
+    """
+    features = _bundle["numeric_features"]
+
+    # 1. Histórico consolidado de los países seleccionados
+    df_hist_sub = df_model[
+        (df_model["country_name"].isin(paises_objetivo)) & (df_model["year"] <= anio_base)
+    ].copy()
+    df_hist_consolidado = agregar_grupo_por_anio(df_hist_sub, _bundle)
+
+    # 2. Proyección individual de cada país integrante
+    lista_proj_paises = [
+        proyectar_pais_individual(df_model, _bundle, p, anio_base, anio_objetivo)
+        for p in paises_objetivo
+    ]
+    df_detalle_paises = pd.concat(lista_proj_paises, ignore_index=True)
+
+    # 3. Trayectoria tendencial consolidada del grupo/país/región
+    df_tend_consolidada = agregar_grupo_por_anio(df_detalle_paises, _bundle)
+
+    if valores_finales_usuario is None:
+        return df_hist_consolidado, df_tend_consolidada, df_detalle_paises
+
+    # Interpolación suave si el usuario editó indicadores para el año objetivo
+    horizonte = max(int(anio_objetivo - anio_base), 1)
+    tendencia_obj = df_tend_consolidada.iloc[-1]
+    filas_ajustadas = []
+
+    for idx_row, row in df_tend_consolidada.iterrows():
+        progreso = idx_row / horizonte
+        fila_vals = {}
+        for col in features:
+            v_min, v_max = LIMITES_VARIABLES.get(col, (-1e9, 1e9))
+            ajuste = float(valores_finales_usuario[col]) - float(tendencia_obj[col])
+            fila_vals[col] = float(np.clip(float(row[col]) + ajuste * progreso, v_min, v_max))
+
+        eval_ml = evaluar_vector_ml(fila_vals, _bundle)
+        filas_ajustadas.append(
+            {
+                "year": int(row["year"]),
+                "Poblacion_Acumulada_M": round(fila_vals["Population, total (millions)"] * len(paises_objetivo), 2),
+                "IDH": eval_ml["IDH"],
+                "Índice de Salud": eval_ml["Índice de Salud"],
+                "Índice de Educación": eval_ml["Índice de Educación"],
+                "Índice de Ingresos": eval_ml["Índice de Ingresos"],
+                "SVM": eval_ml["SVM"],
+                "Confianza_SVM": eval_ml["Confianza_SVM"],
+                "Arbol_Decision": eval_ml["Arbol_Decision"],
+                "KMeans": eval_ml["KMeans"],
+                **fila_vals,
+            }
+        )
+
+    df_trayectoria_final = pd.DataFrame(filas_ajustadas)
+    return df_hist_consolidado, df_trayectoria_final, df_detalle_paises
+
+
+def generar_tabla_brechas(
+    registro_actual: pd.Series,
+    perfil_clusters: pd.DataFrame,
+    mapeo_desarrollo: dict,
+    nivel_objetivo: str,
+    horizonte_anios: int = 1,
+) -> pd.DataFrame:
+    """Calcula las brechas estructurales y el ritmo anual necesario hacia el nivel objetivo."""
     centroide_obj = perfil_clusters.loc[perfil_clusters.index.map(mapeo_desarrollo) == nivel_objetivo].iloc[0]
 
     filas = []
     for col in perfil_clusters.columns:
         if col not in registro_actual or pd.isna(registro_actual[col]):
             continue
-        val_actual = round(float(registro_actual[col]), 2 if col != "IDH" else 4)
-        val_meta = round(float(centroide_obj[col]), 2 if col != "IDH" else 4)
-        diff = round(val_meta - val_actual, 2 if col != "IDH" else 4)
+        decimales = 4 if col == "IDH" else 2
+        val_actual = round(float(registro_actual[col]), decimales)
+        val_meta = round(float(centroide_obj[col]), decimales)
+        diff = round(val_meta - val_actual, decimales)
+        ritmo_anual = round(diff / max(horizonte_anios, 1), decimales + 1)
 
         if col in INDICADORES_INVERSOS:
             if diff < 0:
-                accion = f"Reducir en {abs(diff)} unidades"
+                accion = f"Reducir {abs(diff)} ({abs(ritmo_anual)}/año)"
             else:
                 accion = "Meta superada / Margen positivo"
         else:
             if diff > 0:
-                accion = f"Incrementar en {diff} unidades"
+                accion = f"Aumentar +{diff} (+{ritmo_anual}/año)"
             else:
                 accion = "Meta alcanzada / Cumplida"
 
@@ -387,10 +620,10 @@ def generar_tabla_brechas(registro_actual: pd.Series, perfil_clusters: pd.DataFr
             {
                 "Indicador": ETIQUETAS_VARIABLES.get(col, col),
                 "Variable Técnica": col,
-                "Valor Actual": val_actual,
+                "Valor de Partida": val_actual,
                 "Meta de Transición": val_meta,
                 "Brecha Estructural": diff,
-                "Estado de Acción": accion,
+                "Ritmo Requerido": accion,
             }
         )
 
@@ -400,10 +633,10 @@ def generar_tabla_brechas(registro_actual: pd.Series, perfil_clusters: pd.DataFr
 # ---------------------------------------------------------------------------
 # Encabezado Principal
 # ---------------------------------------------------------------------------
-st.title("🌎 Modelo Predictivo y Simulador de Escenarios del IDH en Centroamérica")
+st.title("🌎 Predictor y Simulador de Escenarios del IDH en Centroamérica")
 st.markdown(
-    "Herramienta interactiva basada en **Machine Learning (K-Means, SVM y Árboles de Decisión)** para estimar "
-    "el comportamiento del Índice de Desarrollo Humano (IDH) y calcular brechas estructurales hacia metas de desarrollo."
+    "Sistema interactivo de **Machine Learning (K-Means, SVM y Árboles de Decisión)** para realizar "
+    "**pronósticos futuros (> 2023)** a nivel de **país individual, grupo de países o región completa**."
 )
 
 # ---------------------------------------------------------------------------
@@ -438,7 +671,7 @@ else:
         df_raw = pd.read_csv(archivo_subido)
 
 if df_raw is None:
-    st.warning("Por favor agrega **`centroamerica.csv`** a la carpeta del proyecto (o súbelo en el panel izquierdo) para habilitar el simulador.")
+    st.warning("Por favor agrega **`centroamerica.csv`** a la carpeta del proyecto (o súbelo en el panel izquierdo) para habilitar el predictor.")
     st.stop()
 
 df_model = preparar_dataset(df_raw, bundle)
@@ -447,26 +680,115 @@ mapeo_desarrollo = bundle["mapeo_desarrollo"]
 perfil_clusters = bundle["perfil_clusters"]
 
 # ---------------------------------------------------------------------------
-# Barra Lateral: Parámetros Base de Consulta
+# Barra Lateral: Alcance (País / Grupo / Regional), Año Base y Año a Pronosticar
 # ---------------------------------------------------------------------------
-st.sidebar.header("⚙️ Configuración de Escenario")
+st.sidebar.header("⚙️ Configuración del Pronóstico")
 
 paises_disponibles = sorted(df_model["country_name"].unique().tolist())
-idx_default_pais = paises_disponibles.index("Honduras") if "Honduras" in paises_disponibles else 0
-pais_seleccionado = st.sidebar.selectbox("País de análisis:", paises_disponibles, index=idx_default_pais)
+anio_max_dataset = int(df_model["year"].max())  # 2023
 
-anios_pais = sorted(df_model[df_model["country_name"] == pais_seleccionado]["year"].unique().tolist(), reverse=True)
-anio_seleccionado = st.sidebar.selectbox("Año base de referencia:", anios_pais, index=0)
+alcance_prediccion = st.sidebar.radio(
+    "1. Alcance del pronóstico:",
+    options=[
+        "País individual",
+        "Grupo de países",
+        "Regional (Centroamérica)",
+    ],
+    index=0,
+    help="Elige si deseas pronosticar un solo país, un subgrupo de países o toda Centroamérica.",
+)
 
-registro_base = df_model[
-    (df_model["country_name"] == pais_seleccionado) & (df_model["year"] == anio_seleccionado)
-].iloc[0]
+if alcance_prediccion == "País individual":
+    idx_default_pais = paises_disponibles.index("Honduras") if "Honduras" in paises_disponibles else 0
+    pais_sel = st.sidebar.selectbox("Selecciona el país:", paises_disponibles, index=idx_default_pais)
+    paises_objetivo = [pais_sel]
+    nombre_entidad = pais_sel
+    etiqueta_corto = pais_sel
+elif alcance_prediccion == "Grupo de países":
+    preset_sel = st.sidebar.selectbox(
+        "Subregión / Grupo rápido:",
+        options=list(GRUPOS_PREDEFINIDOS.keys()),
+        index=0,
+    )
+    if GRUPOS_PREDEFINIDOS[preset_sel] is not None:
+        default_grupo = [p for p in GRUPOS_PREDEFINIDOS[preset_sel] if p in paises_disponibles]
+    else:
+        default_grupo = [p for p in ["Guatemala", "Honduras", "El Salvador"] if p in paises_disponibles]
+
+    paises_objetivo = st.sidebar.multiselect(
+        "Países incluidos en el grupo:",
+        options=paises_disponibles,
+        default=default_grupo,
+    )
+    if not paises_objetivo:
+        st.warning("⚠️ Selecciona al menos un país en el panel lateral para generar el pronóstico del grupo.")
+        st.stop()
+    nombre_entidad = f"Grupo ({', '.join(paises_objetivo)})"
+    etiqueta_corto = f"Grupo ({len(paises_objetivo)} países)"
+else:
+    paises_objetivo = list(paises_disponibles)
+    nombre_entidad = "Región Centroamericana (7 países)"
+    etiqueta_corto = "Centroamérica (Regional)"
+    st.sidebar.caption(f"Incluye: {', '.join(paises_objetivo)}")
+
+# Años históricos comunes disponibles para los países seleccionados
+anios_comunes = sorted(
+    set.intersection(
+        *(set(df_model[df_model["country_name"] == p]["year"].unique()) for p in paises_objetivo)
+    ),
+    reverse=True,
+)
+anio_seleccionado = st.sidebar.selectbox(
+    "2. Año base histórico:",
+    options=anios_comunes,
+    index=0,
+)
+
+# Selector obligatorio arriba de 2023 para pronósticos futuros
+anio_min_pronostico = max(anio_max_dataset + 1, int(anio_seleccionado) + 1)  # >= 2024
+anio_default_pronostico = min(max(2030, anio_min_pronostico), 2050)
+anio_prediccion = st.sidebar.slider(
+    f"3. Año a pronosticar (> {anio_max_dataset}):",
+    min_value=anio_min_pronostico,
+    max_value=2050,
+    value=anio_default_pronostico,
+    step=1,
+    help=f"Selecciona un año futuro superior a {anio_max_dataset} para proyectar el escenario.",
+)
+horizonte_anios = int(anio_prediccion - anio_seleccionado)
+
+# Construir escenario tendencial base para la entidad seleccionada
+df_hist_entidad, df_tray_tendencial, df_detalle_paises = construir_escenario_multinivel(
+    df_model=df_model,
+    _bundle=bundle,
+    paises_objetivo=paises_objetivo,
+    anio_base=int(anio_seleccionado),
+    anio_objetivo=int(anio_prediccion),
+    valores_finales_usuario=None,
+)
+
+registro_base = df_tray_tendencial.iloc[0]
+registro_tendencial_objetivo = df_tray_tendencial.iloc[-1]
 
 st.sidebar.markdown("---")
-st.sidebar.subheader("📌 Estado Base Seleccionado")
-st.sidebar.metric("IDH Base (PNUD)", f"{registro_base['IDH']:.4f}")
-st.sidebar.write(f"**Segmento ML (K-Means):** `{registro_base['Nivel_Desarrollo']}`")
-st.sidebar.caption(f"Clasificación PNUD: {categoria_pnud(registro_base['IDH'])}")
+st.sidebar.subheader(f"📌 Resumen: {etiqueta_corto}")
+st.sidebar.metric(
+    f"IDH Base ({anio_seleccionado})",
+    f"{registro_base['IDH']:.4f}",
+)
+delta_tend = round(float(registro_tendencial_objetivo["IDH"]) - float(registro_base["IDH"]), 4)
+st.sidebar.metric(
+    f"Pronóstico Tendencial ({anio_prediccion})",
+    f"{registro_tendencial_objetivo['IDH']:.4f}",
+    delta=f"{delta_tend:+.4f} en {horizonte_anios} año(s)",
+)
+st.sidebar.write(f"**Nivel Base ({anio_seleccionado}):** `{registro_base['KMeans']}`")
+st.sidebar.write(f"**Pronóstico SVM ({anio_prediccion}):** `{registro_tendencial_objetivo['SVM']}`")
+if len(paises_objetivo) > 1:
+    st.sidebar.caption(
+        f"Población total ({anio_prediccion}): {registro_tendencial_objetivo['Poblacion_Acumulada_M']:.2f} M hab."
+    )
+st.sidebar.caption(f"Clasificación PNUD {anio_prediccion}: {categoria_pnud(registro_tendencial_objetivo['IDH'])}")
 
 if estado_carga == "fallback":
     st.sidebar.markdown("---")
@@ -476,11 +798,11 @@ if estado_carga == "fallback":
     )
 
 # ---------------------------------------------------------------------------
-# Navegación por Pestañas (Según objetivos del Anteproyecto)
+# Navegación por Pestañas
 # ---------------------------------------------------------------------------
 tab_sim, tab_metas, tab_eda, tab_info = st.tabs(
     [
-        "🎛️ Simulador de Escenarios",
+        f"🔮 Pronóstico {etiqueta_corto} ({anio_prediccion})",
         "🎯 Calculadora de Brechas y Metas",
         "📈 Explorador Regional (1990–2023)",
         "🧪 Ficha Técnica y Métricas ML",
@@ -488,16 +810,36 @@ tab_sim, tab_metas, tab_eda, tab_info = st.tabs(
 )
 
 # ===========================================================================
-# PESTAÑA 1: SIMULADOR DE ESCENARIOS DE POLÍTICA PÚBLICA / PLANES DE TRABAJO
+# PESTAÑA 1: PRONÓSTICO FUTURO (> 2023) Y SIMULADOR POR PAÍS / GRUPO / REGIÓN
 # ===========================================================================
 with tab_sim:
-    st.subheader(f"Simulación de Impacto Multidimensional — {pais_seleccionado} ({anio_seleccionado})")
+    st.subheader(f"Pronóstico para {nombre_entidad} — Año {anio_prediccion}")
     st.caption(
-        "Ajusta los indicadores socioeconómicos en las cuatro dimensiones del estudio para evaluar cómo cambia "
-        "el IDH calculado y cómo reclasifican el escenario los modelos **SVM (RBF)** y **Árbol de Decisión**."
+        f"Horizonte de proyección: **+{horizonte_anios} año{'s' if horizonte_anios > 1 else ''}** "
+        f"desde el año base **{anio_seleccionado}**. "
+        + (
+            "Los indicadores de grupo/región se consolidan mediante promedio ponderado por población."
+            if len(paises_objetivo) > 1
+            else "Ajusta cualquier indicador para simular escenarios alternativos de política pública."
+        )
     )
 
+    modo_init = st.radio(
+        "Punto de partida para los indicadores del año pronosticado:",
+        options=[
+            f"Proyección tendencial automática al año {anio_prediccion} (editable)",
+            f"Mantener valores del año base {anio_seleccionado} (editable)",
+        ],
+        horizontal=True,
+    )
+    usar_proyeccion = modo_init.startswith("Proyección tendencial")
+    fuente_inicial = registro_tendencial_objetivo if usar_proyeccion else registro_base
+
     valores_simulados = {}
+    clave_estado = (
+        f"{alcance_prediccion}_{'_'.join(paises_objetivo)}_{anio_seleccionado}_{anio_prediccion}_"
+        f"{'proy' if usar_proyeccion else 'base'}"
+    )
 
     col_d1, col_d2 = st.columns(2)
 
@@ -507,8 +849,9 @@ with tab_sim:
             ETIQUETAS_VARIABLES["Gross National Income Per Capita (2021 PPP$)"],
             min_value=1000.0,
             max_value=45000.0,
-            value=float(np.clip(registro_base["Gross National Income Per Capita (2021 PPP$)"], 1000.0, 45000.0)),
+            value=float(np.clip(fuente_inicial["Gross National Income Per Capita (2021 PPP$)"], 1000.0, 45000.0)),
             step=250.0,
+            key=f"gni_{clave_estado}",
         )
 
         st.markdown("#### 🎓 Dimensión Educativa")
@@ -516,22 +859,25 @@ with tab_sim:
             ETIQUETAS_VARIABLES["Expected Years of Schooling (years)"],
             min_value=4.0,
             max_value=18.0,
-            value=float(np.clip(registro_base["Expected Years of Schooling (years)"], 4.0, 18.0)),
+            value=float(np.clip(fuente_inicial["Expected Years of Schooling (years)"], 4.0, 18.0)),
             step=0.1,
+            key=f"eys_{clave_estado}",
         )
         valores_simulados["Mean Years of Schooling (years)"] = st.slider(
             ETIQUETAS_VARIABLES["Mean Years of Schooling (years)"],
             min_value=1.0,
             max_value=15.0,
-            value=float(np.clip(registro_base["Mean Years of Schooling (years)"], 1.0, 15.0)),
+            value=float(np.clip(fuente_inicial["Mean Years of Schooling (years)"], 1.0, 15.0)),
             step=0.1,
+            key=f"mys_{clave_estado}",
         )
         valores_simulados["Population with at least some secondary education (% ages 25 and older)"] = st.slider(
             ETIQUETAS_VARIABLES["Population with at least some secondary education (% ages 25 and older)"],
             min_value=5.0,
             max_value=100.0,
-            value=float(np.clip(registro_base["Population with at least some secondary education (% ages 25 and older)"], 5.0, 100.0)),
+            value=float(np.clip(fuente_inicial["Population with at least some secondary education (% ages 25 and older)"], 5.0, 100.0)),
             step=0.5,
+            key=f"sec_{clave_estado}",
         )
 
     with col_d2:
@@ -540,29 +886,38 @@ with tab_sim:
             ETIQUETAS_VARIABLES["Life Expectancy at Birth (years)"],
             min_value=50.0,
             max_value=85.0,
-            value=float(np.clip(registro_base["Life Expectancy at Birth (years)"], 50.0, 85.0)),
+            value=float(np.clip(fuente_inicial["Life Expectancy at Birth (years)"], 50.0, 85.0)),
             step=0.2,
+            key=f"leb_{clave_estado}",
         )
         valores_simulados["Maternal Mortality Ratio (deaths per 100,000 live births)"] = st.slider(
             ETIQUETAS_VARIABLES["Maternal Mortality Ratio (deaths per 100,000 live births)"],
             min_value=5.0,
             max_value=300.0,
-            value=float(np.clip(registro_base["Maternal Mortality Ratio (deaths per 100,000 live births)"], 5.0, 300.0)),
+            value=float(np.clip(fuente_inicial["Maternal Mortality Ratio (deaths per 100,000 live births)"], 5.0, 300.0)),
             step=1.0,
+            key=f"mmr_{clave_estado}",
         )
         valores_simulados["Adolescent Birth Rate (births per 1,000 women ages 15-19)"] = st.slider(
             ETIQUETAS_VARIABLES["Adolescent Birth Rate (births per 1,000 women ages 15-19)"],
             min_value=10.0,
             max_value=160.0,
-            value=float(np.clip(registro_base["Adolescent Birth Rate (births per 1,000 women ages 15-19)"], 10.0, 160.0)),
+            value=float(np.clip(fuente_inicial["Adolescent Birth Rate (births per 1,000 women ages 15-19)"], 10.0, 160.0)),
             step=0.5,
+            key=f"abr_{clave_estado}",
+        )
+        etiqueta_pop = (
+            "Población Total del País (millones)"
+            if len(paises_objetivo) == 1
+            else ETIQUETAS_VARIABLES["Population, total (millions)"]
         )
         valores_simulados["Population, total (millions)"] = st.number_input(
-            ETIQUETAS_VARIABLES["Population, total (millions)"],
+            etiqueta_pop,
             min_value=0.1,
             max_value=50.0,
-            value=float(round(registro_base["Population, total (millions)"], 3)),
+            value=float(round(fuente_inicial["Population, total (millions)"], 3)),
             step=0.1,
+            key=f"pop_{clave_estado}",
         )
 
         st.markdown("#### 🌱 Dimensión Ambiental")
@@ -570,87 +925,179 @@ with tab_sim:
             ETIQUETAS_VARIABLES["Carbon dioxide emissions per capita (production) (tonnes)"],
             min_value=0.1,
             max_value=6.0,
-            value=float(np.clip(registro_base["Carbon dioxide emissions per capita (production) (tonnes)"], 0.1, 6.0)),
+            value=float(np.clip(fuente_inicial["Carbon dioxide emissions per capita (production) (tonnes)"], 0.1, 6.0)),
             step=0.05,
+            key=f"co2_{clave_estado}",
         )
         valores_simulados["Material footprint per capita (tonnes)"] = st.slider(
             ETIQUETAS_VARIABLES["Material footprint per capita (tonnes)"],
             min_value=1.0,
             max_value=25.0,
-            value=float(np.clip(registro_base["Material footprint per capita (tonnes)"], 1.0, 25.0)),
+            value=float(np.clip(fuente_inicial["Material footprint per capita (tonnes)"], 1.0, 25.0)),
             step=0.2,
+            key=f"mat_{clave_estado}",
         )
 
-    # Preparar vector respetando el orden exacto de numeric_features
-    df_sim = pd.DataFrame([valores_simulados])[numeric_features]
-    X_sim_scaled = bundle["preprocessor"].transform(df_sim)
-
-    # Inferencia con los tres modelos entrenados
-    pred_svm = bundle["svm_model"].predict(X_sim_scaled)[0]
-    probs_svm = bundle["svm_model"].predict_proba(X_sim_scaled)[0]
+    # Evaluación del escenario final en anio_prediccion
+    eval_final = evaluar_vector_ml(valores_simulados, bundle)
     clases_svm = bundle["svm_model"].classes_
-    confianza_svm = float(np.max(probs_svm) * 100.0)
+    probs_svm = eval_final["probs_svm"]
+    delta_idh = round(eval_final["IDH"] - float(registro_base["IDH"]), 4)
 
-    pred_dt = bundle["dt_model"].predict(X_sim_scaled)[0]
-    cluster_km = int(bundle["kmeans_model"].predict(X_sim_scaled)[0])
-    pred_km = mapeo_desarrollo[cluster_km]
-
-    # Cálculo dinámico del IDH simulado
-    res_idh_sim = calcular_componentes_idh(
-        esperanza_vida=valores_simulados["Life Expectancy at Birth (years)"],
-        esc_esperada=valores_simulados["Expected Years of Schooling (years)"],
-        esc_promedio=valores_simulados["Mean Years of Schooling (years)"],
-        inb_pc=valores_simulados["Gross National Income Per Capita (2021 PPP$)"],
+    # Trayectoria completa desde anio_seleccionado hasta anio_prediccion
+    _, df_trayectoria_final, _ = construir_escenario_multinivel(
+        df_model=df_model,
+        _bundle=bundle,
+        paises_objetivo=paises_objetivo,
+        anio_base=int(anio_seleccionado),
+        anio_objetivo=int(anio_prediccion),
+        valores_finales_usuario=valores_simulados,
     )
-    delta_idh = round(res_idh_sim["IDH"] - float(registro_base["IDH"]), 4)
 
     st.markdown("---")
-    st.subheader("📊 Resultados de la Simulación")
+    st.subheader(f"📊 Resultados del Pronóstico ({etiqueta_corto}) — Año {anio_prediccion}")
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric(
-        label="IDH Simulado (PNUD)",
-        value=f"{res_idh_sim['IDH']:.4f}",
-        delta=f"{delta_idh:+.4f} vs base",
+        label=f"IDH Pronosticado ({anio_prediccion})",
+        value=f"{eval_final['IDH']:.4f}",
+        delta=f"{delta_idh:+.4f} vs {anio_seleccionado}",
     )
     m2.metric(
-        label="Clasificación SVM (RBF)",
-        value=pred_svm,
-        delta=f"Confianza: {confianza_svm:.1f}%",
+        label=f"Clasificación SVM ({anio_prediccion})",
+        value=eval_final["SVM"],
+        delta=f"Confianza: {eval_final['Confianza_SVM']:.1f}%",
     )
     m3.metric(
-        label="Clasificación Árbol Decisión",
-        value=pred_dt,
+        label=f"Árbol de Decisión ({anio_prediccion})",
+        value=eval_final["Arbol_Decision"],
     )
     m4.metric(
-        label="Asignación Centroide K-Means",
-        value=pred_km,
+        label=f"Centroide K-Means ({anio_prediccion})",
+        value=eval_final["KMeans"],
     )
 
-    # Visualización de subíndices PNUD y probabilidades SVM (con ancho adaptable)
+    # Alerta de transición estructural entre anio_seleccionado y anio_prediccion
+    nivel_base_str = str(registro_base["KMeans"])
+    transiciones = df_trayectoria_final[df_trayectoria_final["SVM"] != nivel_base_str]
+    if not transiciones.empty:
+        anio_cruce = int(transiciones.iloc[0]["year"])
+        nuevo_nivel = transiciones.iloc[0]["SVM"]
+        st.success(
+            f"🚀 **Cambio de categoría pronosticado:** Bajo este escenario, **{etiqueta_corto}** pasaría de "
+            f"**{nivel_base_str}** a **{nuevo_nivel}** en el año **{anio_cruce}**."
+        )
+    else:
+        st.info(
+            f"📌 **Continuidad estructural:** Entre {anio_seleccionado} y {anio_prediccion}, **{etiqueta_corto}** "
+            f"se mantiene dentro del segmento **{eval_final['SVM']}** (variación de IDH: **{delta_idh:+.4f}**)."
+        )
+
+    # Gráfico longitudinal: Histórico consolidado (1990-Base) + Trayectoria Pronosticada hasta Año Objetivo
+    fig_proj, ax_proj = plt.subplots(figsize=(10.5, 4.1))
+    ax_proj.plot(
+        df_hist_entidad["year"],
+        df_hist_entidad["IDH"],
+        marker="o",
+        markersize=4,
+        linewidth=2.2,
+        color="#264653",
+        label=f"Histórico {etiqueta_corto} ({int(df_hist_entidad['year'].min())}–{anio_seleccionado})",
+    )
+    ax_proj.plot(
+        df_trayectoria_final["year"],
+        df_trayectoria_final["IDH"],
+        linestyle="--",
+        marker="o",
+        markersize=5,
+        linewidth=2.4,
+        color="#2a9d8f",
+        label=f"Pronóstico {etiqueta_corto} ({anio_seleccionado}–{anio_prediccion})",
+    )
+
+    # Si es grupo o región, mostrar de fondo las curvas proyectadas individuales de cada país
+    if len(paises_objetivo) > 1:
+        for p_item in paises_objetivo:
+            df_p_sub = df_detalle_paises[df_detalle_paises["country_name"] == p_item]
+            ax_proj.plot(
+                df_p_sub["year"],
+                df_p_sub["IDH"],
+                linestyle=":",
+                linewidth=1.1,
+                alpha=0.55,
+                label=f"{p_item} (tendencia)",
+            )
+
+    ax_proj.scatter(
+        [anio_prediccion],
+        [eval_final["IDH"]],
+        color="#e76f51",
+        s=115,
+        zorder=5,
+        label=f"Pronóstico {anio_prediccion}: {eval_final['IDH']:.4f}",
+    )
+
+    for umbral, etiqueta_u, color_u in [
+        (0.550, "Umbral Medio (0.550)", "#e9c46a"),
+        (0.700, "Umbral Alto (0.700)", "#2a9d8f"),
+        (0.800, "Umbral Muy Alto (0.800)", "#1d3557"),
+    ]:
+        ax_proj.axhline(umbral, linestyle="-.", linewidth=0.95, color=color_u, alpha=0.8, label=etiqueta_u)
+
+    ax_proj.set_title(
+        f"Evolución Histórica y Pronóstico del IDH — {etiqueta_corto} (1990–{anio_prediccion})",
+        fontweight="bold",
+    )
+    ax_proj.set_xlabel("Año")
+    ax_proj.set_ylabel("Índice de Desarrollo Humano (IDH)")
+    ax_proj.set_ylim(0.42, 0.90)
+    ax_proj.legend(bbox_to_anchor=(0.5, -0.24), loc="upper center", ncol=3, frameon=True, fontsize=8.2)
+    plt.tight_layout()
+    st.pyplot(fig_proj, use_container_width=True)
+    plt.close(fig_proj)
+
+    # Desglose por país cuando el alcance es Grupo de países o Regional
+    if len(paises_objetivo) > 1:
+        st.markdown(f"#### 🌐 Desglose Individual por País Integrante ({anio_seleccionado} vs. {anio_prediccion})")
+        filas_paises_resumen = []
+        for p_item in paises_objetivo:
+            df_p_sub = df_detalle_paises[df_detalle_paises["country_name"] == p_item].sort_values("year")
+            r_ini = df_p_sub.iloc[0]
+            r_fin = df_p_sub.iloc[-1]
+            filas_paises_resumen.append(
+                {
+                    "País": p_item,
+                    f"IDH ({anio_seleccionado})": round(float(r_ini["IDH"]), 4),
+                    f"IDH Pronosticado ({anio_prediccion})": round(float(r_fin["IDH"]), 4),
+                    "Variación IDH": f"{float(r_fin['IDH']) - float(r_ini['IDH']):+.4f}",
+                    f"Nivel ({anio_seleccionado})": r_ini["KMeans"],
+                    f"SVM ({anio_prediccion})": r_fin["SVM"],
+                    f"Árbol ({anio_prediccion})": r_fin["Arbol_Decision"],
+                }
+            )
+        df_resumen_integrantes = pd.DataFrame(filas_paises_resumen).sort_values(
+            by=f"IDH Pronosticado ({anio_prediccion})", ascending=False
+        )
+        st.dataframe(df_resumen_integrantes, use_container_width=True, hide_index=True)
+
+    # Visualización de subíndices PNUD y probabilidades SVM
     col_g1, col_g2 = st.columns(2)
 
     with col_g1:
-        res_idh_base = calcular_componentes_idh(
-            esperanza_vida=float(registro_base["Life Expectancy at Birth (years)"]),
-            esc_esperada=float(registro_base["Expected Years of Schooling (years)"]),
-            esc_promedio=float(registro_base["Mean Years of Schooling (years)"]),
-            inb_pc=float(registro_base["Gross National Income Per Capita (2021 PPP$)"]),
-        )
         df_sub = pd.DataFrame(
             {
                 "Dimensión": ["Salud", "Educación", "Ingresos", "IDH Global"],
                 "Base": [
-                    res_idh_base["Índice de Salud"],
-                    res_idh_base["Índice de Educación"],
-                    res_idh_base["Índice de Ingresos"],
-                    res_idh_base["IDH"],
+                    registro_base["Índice de Salud"],
+                    registro_base["Índice de Educación"],
+                    registro_base["Índice de Ingresos"],
+                    registro_base["IDH"],
                 ],
-                "Simulado": [
-                    res_idh_sim["Índice de Salud"],
-                    res_idh_sim["Índice de Educación"],
-                    res_idh_sim["Índice de Ingresos"],
-                    res_idh_sim["IDH"],
+                "Pronóstico": [
+                    eval_final["Índice de Salud"],
+                    eval_final["Índice de Educación"],
+                    eval_final["Índice de Ingresos"],
+                    eval_final["IDH"],
                 ],
             }
         )
@@ -658,12 +1105,12 @@ with tab_sim:
         x_idx = np.arange(len(df_sub))
         width = 0.35
         ax_sub.bar(x_idx - width / 2, df_sub["Base"], width, label=f"Base ({anio_seleccionado})", color="#7f8c8d")
-        ax_sub.bar(x_idx + width / 2, df_sub["Simulado"], width, label="Escenario Simulado", color="#2a9d8f")
+        ax_sub.bar(x_idx + width / 2, df_sub["Pronóstico"], width, label=f"Pronóstico ({anio_prediccion})", color="#2a9d8f")
         ax_sub.set_xticks(x_idx)
         ax_sub.set_xticklabels(df_sub["Dimensión"])
         ax_sub.set_ylim(0, 1.05)
         ax_sub.set_ylabel("Valor del Índice (0 - 1)")
-        ax_sub.set_title("Comparativa de Subíndices del IDH (Base vs. Simulado)", fontweight="bold")
+        ax_sub.set_title(f"Subíndices del IDH: {anio_seleccionado} vs. {anio_prediccion}", fontweight="bold")
         ax_sub.legend()
         plt.tight_layout()
         st.pyplot(fig_sub, use_container_width=True)
@@ -680,7 +1127,7 @@ with tab_sim:
         bars = ax_prob.barh(df_probs["Nivel de Desarrollo"], df_probs["Probabilidad (%)"], color=colores_bar)
         ax_prob.set_xlim(0, 112)
         ax_prob.set_xlabel("Probabilidad Estimada (%)")
-        ax_prob.set_title("Distribución de Probabilidad del Clasificador SVM", fontweight="bold")
+        ax_prob.set_title(f"Probabilidad por Nivel (SVM) — Año {anio_prediccion}", fontweight="bold")
         for bar in bars:
             w = bar.get_width()
             ax_prob.text(w + 1.5, bar.get_y() + bar.get_height() / 2, f"{w:.1f}%", va="center", fontsize=9)
@@ -688,13 +1135,58 @@ with tab_sim:
         st.pyplot(fig_prob, use_container_width=True)
         plt.close(fig_prob)
 
+    # Tabla resumen año por año y descarga CSV
+    with st.expander(f"📋 Ver serie pronosticada año por año ({anio_seleccionado}–{anio_prediccion})"):
+        cols_tabla_tray = ["year", "IDH", "SVM", "Confianza_SVM", "Arbol_Decision", "KMeans"]
+        df_tray_vista = df_trayectoria_final[cols_tabla_tray].rename(
+            columns={
+                "year": "Año",
+                "IDH": "IDH Estimado",
+                "SVM": "Clasificación SVM",
+                "Confianza_SVM": "Confianza SVM (%)",
+                "Arbol_Decision": "Árbol de Decisión",
+                "KMeans": "Segmento K-Means",
+            }
+        )
+        st.dataframe(df_tray_vista, use_container_width=True, hide_index=True)
+
+        csv_tray = df_trayectoria_final.to_csv(index=False).encode("utf-8-sig")
+        slug_entidad = etiqueta_corto.lower().replace(" ", "_").replace("(", "").replace(")", "")
+        st.download_button(
+            label=f"📥 Descargar Pronóstico {etiqueta_corto} ({anio_seleccionado}–{anio_prediccion}) en CSV",
+            data=csv_tray,
+            file_name=f"pronostico_idh_{slug_entidad}_{anio_seleccionado}_{anio_prediccion}.csv",
+            mime="text/csv",
+        )
+
 # ===========================================================================
 # PESTAÑA 2: CALCULADORA DE BRECHAS Y METAS DE TRANSICIÓN
 # ===========================================================================
 with tab_metas:
-    st.subheader(f"Calculadora de Brechas Estructurales — {pais_seleccionado} ({anio_seleccionado})")
+    st.subheader(
+        f"Calculadora de Brechas Estructurales — {etiqueta_corto} "
+        f"(Meta al año {anio_prediccion}, horizonte {horizonte_anios} año{'s' if horizonte_anios > 1 else ''})"
+    )
 
-    nivel_actual = registro_base["Nivel_Desarrollo"]
+    punto_referencia_brecha = st.radio(
+        "Evaluar brechas desde:",
+        options=[
+            f"Año base histórico ({anio_seleccionado})",
+            f"Escenario pronosticado para {anio_prediccion}",
+        ],
+        horizontal=True,
+    )
+
+    if punto_referencia_brecha.startswith("Año base"):
+        serie_eval = registro_base
+        anio_ref_str = str(anio_seleccionado)
+        nivel_actual = registro_base["KMeans"]
+    else:
+        ultima_fila_proj = df_trayectoria_final.iloc[-1]
+        serie_eval = ultima_fila_proj
+        anio_ref_str = str(anio_prediccion)
+        nivel_actual = ultima_fila_proj["KMeans"]
+
     if nivel_actual == "Desarrollo Bajo":
         objetivo_sugerido = "Desarrollo Medio"
     elif nivel_actual == "Desarrollo Medio":
@@ -710,23 +1202,30 @@ with tab_metas:
     )
 
     st.info(
-        f"**Diagnóstico actual:** {pais_seleccionado} en {anio_seleccionado} pertenece al segmento **{nivel_actual}** "
-        f"(IDH = **{registro_base['IDH']:.4f}**). A continuación se detallan los incrementos o reducciones requeridas "
-        f"para alcanzar el perfil promedio del segmento **{nivel_objetivo_sel}**."
+        f"**Diagnóstico ({anio_ref_str}):** **{etiqueta_corto}** se ubica en el segmento **{nivel_actual}** "
+        f"(IDH = **{serie_eval['IDH']:.4f}**). La tabla muestra la brecha hacia el perfil promedio de "
+        f"**{nivel_objetivo_sel}** y el ritmo anual necesario en un horizonte de **{horizonte_anios} año(s)**."
     )
 
-    df_brechas = generar_tabla_brechas(registro_base, perfil_clusters, mapeo_desarrollo, nivel_objetivo_sel)
+    df_brechas = generar_tabla_brechas(
+        serie_eval,
+        perfil_clusters,
+        mapeo_desarrollo,
+        nivel_objetivo_sel,
+        horizonte_anios=horizonte_anios,
+    )
     st.dataframe(
-        df_brechas[["Indicador", "Valor Actual", "Meta de Transición", "Brecha Estructural", "Estado de Acción"]],
+        df_brechas[["Indicador", "Valor de Partida", "Meta de Transición", "Brecha Estructural", "Ritmo Requerido"]],
         use_container_width=True,
         hide_index=True,
     )
 
     csv_brechas = df_brechas.to_csv(index=False).encode("utf-8-sig")
+    slug_entidad = etiqueta_corto.lower().replace(" ", "_").replace("(", "").replace(")", "")
     st.download_button(
         label="📥 Descargar Plan de Metas e Indicadores (CSV)",
         data=csv_brechas,
-        file_name=f"metas_idh_{pais_seleccionado.lower().replace(' ', '_')}_{anio_seleccionado}.csv",
+        file_name=f"metas_idh_{slug_entidad}_{anio_ref_str}_a_{anio_prediccion}.csv",
         mime="text/csv",
     )
 
@@ -741,7 +1240,7 @@ with tab_eda:
         paises_graf = st.multiselect(
             "Selecciona los países a comparar:",
             paises_disponibles,
-            default=paises_disponibles,
+            default=paises_objetivo,
         )
     with col_f2:
         opciones_ind = list(perfil_clusters.columns)
@@ -783,17 +1282,21 @@ with tab_eda:
 # PESTAÑA 4: FICHA TÉCNICA Y VALIDACIÓN DEL MODELO
 # ===========================================================================
 with tab_info:
-    st.subheader("Arquitectura Híbrida de Machine Learning y Validación")
+    st.subheader("Arquitectura Híbrida de Machine Learning y Pronóstico Multinivel")
     st.markdown(
         """
-        El sistema combina **aprendizaje no supervisado** y **aprendizaje supervisado** sobre un panel longitudinal
-        de 7 países centroamericanos (1990–2023):
-        1. **Segmentación Estructural (K-Means, K=3):** Agrupa los registros históricos estandarizados en tres niveles
-           de desarrollo (*Desarrollo Bajo*, *Desarrollo Medio* y *Desarrollo Alto*) para extraer centroides de referencia
-           y calcular brechas estructurales.
-        2. **Clasificación Supervisada (SVM con kernel RBF y Árbol de Decisión):** Entrenados sobre los perfiles segmentados
-           para evaluar escenarios simulados por el usuario y categorizar automáticamente el nivel resultante.
-        3. **Cálculo Normativo del IDH (PNUD):** Evalúa en paralelo la media geométrica oficial de salud, educación e ingresos.
+        El sistema integra **proyección temporal futura (> 2023)** a escala de **país, grupo subregional o región**,
+        **aprendizaje no supervisado** y **aprendizaje supervisado** sobre un panel longitudinal de 7 países
+        centroamericanos (1990–2023):
+        1. **Pronóstico Temporal Multinivel (País / Grupo / Región):** Proyecta los 10 indicadores socioeconómicos
+           desde el año base hasta el año futuro seleccionado (`2024–2050`) mediante tendencias amortiguadas por país
+           y consolidación ponderada por población para grupos o toda Centroamérica.
+        2. **Segmentación Estructural (K-Means, K=3):** Agrupa los registros estandarizados en tres niveles de desarrollo
+           (*Desarrollo Bajo*, *Desarrollo Medio* y *Desarrollo Alto*) para extraer centroides de referencia y calcular
+           brechas estructurales y ritmos anuales de cierre.
+        3. **Clasificación Supervisada (SVM con kernel RBF y Árbol de Decisión):** Evalúan cada escenario futuro para
+           dictaminar el nivel de desarrollo resultante en el año pronosticado.
+        4. **Cálculo Normativo del IDH (PNUD):** Evalúa en paralelo la media geométrica oficial de salud, educación e ingresos.
         """
     )
 
