@@ -24,7 +24,7 @@ from sklearn.svm import SVC
 # Configuración general de la página
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Observatorio IDH Centroamérica",
+    page_title="Calculadora de Metas Socioeconómicas | Centroamérica",
     page_icon="🌎",
     layout="wide",
     initial_sidebar_state="auto",
@@ -803,10 +803,10 @@ st.markdown(
     """
     <div class="app-header">
         <div class="app-kicker">UNAH Campus Comayagua · Analítica Regional</div>
-        <h1 class="app-title">🌎 Observatorio y Predictor del IDH en Centroamérica</h1>
+        <h1 class="app-title">🎯 Calculadora de Metas Socioeconómicas</h1>
         <p class="app-subtitle">
-            Pronóstico longitudinal (&gt; 2023), análisis de brechas estructurales y simulación
-            de escenarios socioeconómicos a escala nacional, grupal y regional.
+            Pronóstico longitudinal del IDH (&gt; 2023), cuantificación de brechas estructurales y
+            simulación de metas de desarrollo en Centroamérica a escala nacional, grupal y regional.
         </p>
     </div>
     """,
@@ -990,7 +990,7 @@ st.sidebar.caption(f"Clasificación PNUD {anio_prediccion}: {categoria_pnud(regi
 tab_sim, tab_metas, tab_eda, tab_info = st.tabs(
     [
         f"🔮 Pronóstico {etiqueta_corto} ({anio_prediccion})",
-        "🎯 Calculadora de Brechas y Metas",
+        "🎯 Brechas y Metas de Transición",
         "📈 Explorador Regional (1990–2023)",
         "🧪 Ficha Técnica y Métricas ML",
     ]
