@@ -1214,8 +1214,8 @@ with tab_sim:
             f"se mantiene dentro del segmento **{eval_final['SVM']}** (variación de IDH: **{delta_idh:+.4f}**)."
         )
 
-    # Gráfico longitudinal
-    fig_proj, ax_proj = plt.subplots(figsize=(10.5, 4.2))
+    # Gráfico longitudinal (ajustado para móvil y escritorio)
+    fig_proj, ax_proj = plt.subplots(figsize=(9.5, 4.5))
     ax_proj.axvspan(anio_seleccionado, anio_prediccion, color="#0D9488", alpha=0.06, label="Horizonte de Pronóstico")
 
     ax_proj.plot(
@@ -1270,16 +1270,22 @@ with tab_sim:
         ax_proj.axhline(umbral, linestyle="-.", linewidth=0.95, color=color_u, alpha=0.8, label=etiqueta_u)
 
     ax_proj.set_title(
-        f"Evolución Histórica y Pronóstico del IDH — {etiqueta_corto} (1990–{anio_prediccion})",
+        f"Evolución Histórica y Pronóstico del IDH\n{etiqueta_corto} (1990–{anio_prediccion})",
         fontweight="bold",
-        fontsize=11.5,
+        fontsize=11,
         pad=12,
     )
-    ax_proj.set_xlabel("Año", fontweight="semibold")
-    ax_proj.set_ylabel("Índice de Desarrollo Humano (IDH)", fontweight="semibold")
+    ax_proj.set_xlabel("Año", fontweight="semibold", labelpad=6)
+    ax_proj.set_ylabel("IDH (0 – 1)", fontweight="semibold", labelpad=6)
     ax_proj.set_ylim(0.42, 0.90)
-    ax_proj.legend(bbox_to_anchor=(0.5, -0.24), loc="upper center", ncol=3, frameon=True, fontsize=8.2)
-    plt.tight_layout()
+    ax_proj.legend(
+        bbox_to_anchor=(0.5, -0.22),
+        loc="upper center",
+        ncol=2,
+        frameon=True,
+        fontsize=8.5,
+    )
+    fig_proj.tight_layout()
     st.pyplot(fig_proj, use_container_width=True)
     plt.close(fig_proj)
 
@@ -1542,15 +1548,22 @@ with tab_eda:
             ax=ax_ts,
         )
         ax_ts.set_title(
-            f"Evolución Histórica: {ETIQUETAS_VARIABLES.get(ind_graf, ind_graf)}",
+            f"Evolución Histórica:\n{ETIQUETAS_VARIABLES.get(ind_graf, ind_graf)}",
             fontweight="bold",
-            fontsize=11.5,
+            fontsize=11,
             pad=12,
         )
-        ax_ts.set_xlabel("Año", fontweight="semibold")
-        ax_ts.set_ylabel(ETIQUETAS_VARIABLES.get(ind_graf, ind_graf), fontweight="semibold")
-        ax_ts.legend(title="País", bbox_to_anchor=(0.5, -0.18), loc="upper center", ncol=4, frameon=True)
-        plt.tight_layout()
+        ax_ts.set_xlabel("Año", fontweight="semibold", labelpad=6)
+        ax_ts.set_ylabel(ETIQUETAS_VARIABLES.get(ind_graf, ind_graf), fontweight="semibold", labelpad=6)
+        ax_ts.legend(
+            title="País",
+            bbox_to_anchor=(0.5, -0.22),
+            loc="upper center",
+            ncol=2,
+            frameon=True,
+            fontsize=8.5,
+        )
+        fig_ts.tight_layout()
         st.pyplot(fig_ts, use_container_width=True)
         plt.close(fig_ts)
 
