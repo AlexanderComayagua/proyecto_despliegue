@@ -139,6 +139,15 @@ def inyectar_estilos_producto():
             margin: 0;
             max-width: 860px;
         }
+        .app-authors {
+            margin-top: 0.9rem;
+            padding-top: 0.65rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.22);
+            font-size: clamp(0.78rem, 0.95vw, 0.88rem);
+            font-weight: 600;
+            color: #CCFBF1;
+            letter-spacing: 0.02em;
+        }
 
         /* Encabezados de sección */
         .section-header {
@@ -804,14 +813,17 @@ def generar_tabla_brechas(
 # ---------------------------------------------------------------------------
 st.markdown(
     """
-    <div class="app-header">
-        <div class="app-kicker">UNAH Campus Comayagua · Analítica Regional</div>
-        <h1 class="app-title">🎯 Calculadora de Metas Socioeconómicas</h1>
-        <p class="app-subtitle">
-            Pronóstico longitudinal del IDH (&gt; 2023), cuantificación de brechas estructurales y
-            simulación de metas de desarrollo en Centroamérica a escala nacional, grupal y regional.
-        </p>
+<div class="app-header">
+    <div class="app-kicker">UNAH Campus Comayagua · Analítica Regional</div>
+    <h1 class="app-title">🎯 Calculadora de Metas Socioeconómicas</h1>
+    <p class="app-subtitle">
+        Pronóstico longitudinal del IDH (&gt; 2023), cuantificación de brechas estructurales y
+        simulación de metas de desarrollo en Centroamérica a escala nacional, grupal y regional.
+    </p>
+    <div class="app-authors" style="margin-top: 0.9rem; padding-top: 0.65rem; border-top: 1px solid rgba(255, 255, 255, 0.22); font-size: 0.88rem; font-weight: 600; color: #CCFBF1;">
+        Cristopher Alexander Flores Miranda &nbsp;·&nbsp; Angel Gabriel Zavala Padilla
     </div>
+</div>
     """,
     unsafe_allow_html=True,
 )
