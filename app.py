@@ -1645,5 +1645,3 @@ with tab_info:
 
     st.markdown("---")
     st.caption("Cristopher Alexander Flores Miranda · Angel Gabriel Zavala Padilla")
-    else:
-        st.info("Coloca `model_metadata.json` en la raíz del repositorio para visualizar aquí las métricas registradas.")
