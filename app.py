@@ -2,6 +2,9 @@
 """
 Aplicación Web Interactiva (Diseño Producto + Responsive + Pronóstico Multinivel > 2023):
 Observatorio y Simulador del Índice de Desarrollo Humano (IDH) en Centroamérica.
+
+Cristopher Alexander Flores Miranda
+Angel Gabriel Zavala Padilla
 """
 
 import json
@@ -982,6 +985,8 @@ if len(paises_objetivo) > 1:
         f"Población acumulada ({anio_prediccion}): {registro_tendencial_objetivo['Poblacion_Acumulada_M']:.2f} M hab."
     )
 st.sidebar.caption(f"Clasificación PNUD {anio_prediccion}: {categoria_pnud(registro_tendencial_objetivo['IDH'])}")
+st.sidebar.markdown("---")
+st.sidebar.caption("Cristopher Alexander Flores Miranda · Angel Gabriel Zavala Padilla")
 
 
 # ---------------------------------------------------------------------------
@@ -1635,5 +1640,10 @@ with tab_info:
         c5.metric("CV 5-Folds — SVM (RBF)", f"{mv.get('svm_cv_mean', 0)*100:.2f}%")
         c6.metric("Accuracy Test — Árbol", f"{mv.get('dt_accuracy_test', 0)*100:.2f}%")
         c7.metric("CV 5-Folds — Árbol", f"{mv.get('dt_cv_mean', 0)*100:.2f}%")
+    else:
+        st.info("Coloca `model_metadata.json` en la raíz del repositorio para visualizar aquí las métricas registradas.")
+
+    st.markdown("---")
+    st.caption("Cristopher Alexander Flores Miranda · Angel Gabriel Zavala Padilla")
     else:
         st.info("Coloca `model_metadata.json` en la raíz del repositorio para visualizar aquí las métricas registradas.")
