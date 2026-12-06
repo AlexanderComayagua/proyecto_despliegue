@@ -924,13 +924,32 @@ anio_seleccionado = st.sidebar.selectbox(
 )
 
 anio_min_pronostico = max(anio_max_dataset + 1, int(anio_seleccionado) + 1)
+opciones_anios_futuros = list(range(anio_min_pronostico, 2051))
 anio_default_pronostico = min(max(2030, anio_min_pronostico), 2050)
-anio_prediccion = st.sidebar.slider(
+idx_default_pronostico = (
+    opciones_anios_futuros.index(anio_default_pronostico)
+    if anio_default_pronostico in opciones_anios_futuros
+    else 0
+)
+
+def _formatear_anio_pronostico(anio_opt: int) -> str:
+    diff_h = anio_opt - int(anio_seleccionado)
+    sufijo_tiempo = f"+{diff_h} año" if diff_h == 1 else f"+{diff_h} años"
+    hitos = {
+        2027: "Corto plazo",
+        2030: "Agenda 2030",
+        2040: "Mediano plazo",
+        2050: "Largo plazo",
+    }
+    if anio_opt in hitos:
+        return f"{anio_opt} ({sufijo_tiempo} · {hitos[anio_opt]})"
+    return f"{anio_opt} ({sufijo_tiempo})"
+
+anio_prediccion = st.sidebar.selectbox(
     f"3. Año a pronosticar (> {anio_max_dataset}):",
-    min_value=anio_min_pronostico,
-    max_value=2050,
-    value=anio_default_pronostico,
-    step=1,
+    options=opciones_anios_futuros,
+    index=idx_default_pronostico,
+    format_func=_formatear_anio_pronostico,
     help=f"Selecciona un año futuro superior a {anio_max_dataset} para proyectar el escenario.",
 )
 horizonte_anios = int(anio_prediccion - anio_seleccionado)
@@ -964,9 +983,6 @@ if len(paises_objetivo) > 1:
     )
 st.sidebar.caption(f"Clasificación PNUD {anio_prediccion}: {categoria_pnud(registro_tendencial_objetivo['IDH'])}")
 
-if estado_carga == "fallback":
-    st.sidebar.markdown("---")
-    st.sidebar.caption("ℹ️ Sincronización automática de entorno scikit-learn activa.")
 
 # ---------------------------------------------------------------------------
 # Navegación Principal por Pestañas
